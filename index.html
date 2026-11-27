@@ -134,6 +134,16 @@
     color:var(--ink);padding:11px 13px;font:inherit;font-size:16px;min-height:48px;
   }
   .acceso-form input:focus{border-color:var(--gold-bright);outline:none}
+  .acceso-form .acceso-show{
+    display:flex;align-items:center;gap:11px;
+    margin:10px 0 0;padding:10px 2px;min-height:48px;
+    cursor:pointer;font-weight:600;font-size:15.5px;color:var(--ink);
+  }
+  .acceso-form .acceso-show input{
+    width:24px;height:24px;min-height:24px;flex:none;
+    margin:0;padding:0;border:none;accent-color:var(--gold);
+    cursor:pointer;
+  }
   .acceso-btn{
     appearance:none;cursor:pointer;width:100%;margin-top:14px;
     display:inline-flex;align-items:center;justify-content:center;gap:8px;
@@ -1124,12 +1134,20 @@ function renderAcceso(error){
     '<form class="acceso-form" id="acceso-form">' +
       '<label for="acceso-clave">Contraseña del grupo</label>' +
       '<input type="password" id="acceso-clave" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Contraseña">' +
+      '<label class="acceso-show" for="acceso-mostrar"><input type="checkbox" id="acceso-mostrar"><span>Mostrar contraseña</span></label>' +
       '<button type="submit" class="acceso-btn">Entrar</button>' +
     "</form></div>";
   contentEl.innerHTML = html;
 
   var form = document.getElementById("acceso-form");
   var input = document.getElementById("acceso-clave");
+  var mostrar = document.getElementById("acceso-mostrar");
+  if (mostrar){
+    mostrar.addEventListener("change", function(){
+      input.type = mostrar.checked ? "text" : "password";
+      input.focus();
+    });
+  }
   form.addEventListener("submit", function(ev){
     ev.preventDefault();
     var valor = input.value.trim();
