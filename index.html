@@ -113,6 +113,36 @@
     .grupos-btn:hover{background:var(--gold-bright);color:#171106}
   }
 
+  /* ---------- Pantalla de acceso ---------- */
+  .acceso-card{
+    max-width:440px;margin:30px auto 10px;background:var(--surface);
+    border:1px solid var(--line);border-radius:var(--radius);
+    padding:30px 26px;box-shadow:var(--shadow);
+  }
+  .acceso-icon{width:52px;height:52px;border-radius:14px;margin-bottom:16px}
+  .acceso-icon svg{width:26px;height:26px}
+  .acceso-title{font-family:"Barlow Condensed",sans-serif;font-size:29px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;margin:0;line-height:1.1}
+  .acceso-text{color:var(--ink-soft);margin:8px 0 0;font-size:15.5px}
+  .acceso-error{
+    background:var(--danger-bg);color:var(--danger);border-radius:10px;
+    padding:11px 14px;font-weight:600;font-size:15px;margin:16px 0 0;
+  }
+  .acceso-form{margin-top:20px}
+  .acceso-form label{display:block;font-weight:600;font-size:14.5px;margin-bottom:6px}
+  .acceso-form input{
+    width:100%;border:2px solid var(--line);border-radius:10px;background:var(--surface);
+    color:var(--ink);padding:11px 13px;font:inherit;font-size:16px;min-height:48px;
+  }
+  .acceso-form input:focus{border-color:var(--gold-bright);outline:none}
+  .acceso-btn{
+    appearance:none;cursor:pointer;width:100%;margin-top:14px;
+    display:inline-flex;align-items:center;justify-content:center;gap:8px;
+    background:var(--navy);color:#fff;border:none;font:inherit;font-weight:700;font-size:16.5px;
+    border-radius:10px;padding:12px 16px;min-height:52px;
+  }
+  .acceso-btn:hover{background:var(--navy-2)}
+  @media (prefers-color-scheme: dark){.acceso-btn{background:var(--gold-bright);color:#171106}.acceso-btn:hover{background:#c9971a}}
+
   main{max-width:880px;margin:0 auto;padding:22px 16px 8px}
 
   .group-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:4px}
@@ -381,7 +411,7 @@
 <div class="session-wrap" id="session-wrap" hidden>
   <div class="session-bar">
     <p class="session-group" id="session-group" style="margin:0"></p>
-    <button type="button" class="grupos-btn" id="grupos-btn">Ver todos los grupos</button>
+    <button type="button" class="grupos-btn" id="grupos-btn">Cambiar de grupo</button>
   </div>
 </div>
 
@@ -421,7 +451,7 @@ var GRABACIONES_GRUPO_1 = [
 /* ===== Grabaciones por grupo (fecha, tema y liga de Google Drive) ===== */
 var GRUPOS = [
   {
-    id: "g2", nombre: "Grupo 2", nivel: "Nivel básico",
+    id: "g2", nombre: "Grupo 2", nivel: "Nivel básico", clave: "longhaul2",
     grabaciones: [
       { f: "25 nov 2026", t: "Personal Questions, Signs, Present Perfect and Quantifiers / Preguntas personales, señalamientos, presente perfecto y cuantificadores", u: "https://drive.google.com/file/d/11LBrQ3DWoeWOdUUnBJFI2ZImbKW1RSRX/view?usp=drivesdk" },
       { f: "24 nov 2026", t: "Personal Questions, Weather and Measurements / Preguntas personales, clima y medidas", u: "https://drive.google.com/file/d/1Ps1bh_Y1zRL5YSWlkdJWQl1RTdTxiTQO/view" },
@@ -460,7 +490,7 @@ var GRUPOS = [
     ]
   },
   {
-    id: "g3", nombre: "Grupo 3", nivel: "Nivel básico",
+    id: "g3", nombre: "Grupo 3", nivel: "Nivel básico", clave: "scalehouse3",
     grabaciones: [
       { f: "26 nov 2026", t: "Road Signs: Meaning and Action / Señalamientos: significado y acción", u: "https://drive.google.com/file/d/1l5XVF5VOvr4wnHCxpwVUU9QR6NqDoiEB/view?usp=drivesdk" },
       { f: "24 nov 2026", t: "Future Processes and Road Signs / Procesos en futuro y señalamientos", u: "https://drive.google.com/file/d/1l6moWanEdB7z2AbAOKH3cyvpkVUK-R_w/view" },
@@ -512,7 +542,7 @@ var GRUPOS = [
     ]
   },
   {
-    id: "g4", nombre: "Grupo 4", nivel: "Nivel básico",
+    id: "g4", nombre: "Grupo 4", nivel: "Nivel básico", clave: "kingpin4",
     grabaciones: [
       { f: "25 nov 2026", t: "Auxiliaries and the Past: Simple and Progressive / Auxiliares y pasado: simple y progresivo", u: "https://drive.google.com/file/d/1lgFfBGtuYKGqHVdI3_eZyIT9unt60HGK/view?usp=drivesdk" },
       { f: "24 nov 2026", t: "Negative Auxiliaries and Past Simple / Auxiliares en negativo y pasado simple", u: "https://drive.google.com/file/d/11lHZPlH6fnvJQ3t9tCSZc8bN6TbNmi03/view" },
@@ -532,7 +562,7 @@ var GRUPOS = [
     ]
   },
   {
-    id: "av", nombre: "Avanzado", nivel: "Nivel avanzado",
+    id: "av", nombre: "Avanzado", nivel: "Nivel avanzado", clave: "northbound",
     grabaciones: [
       { f: "26 nov 2026", t: "Kitchen, Bedroom and Body / Cocina, recámara y cuerpo", u: "https://drive.google.com/file/d/15be47FprY5LTIMo1pQcdVU_HHBh_QqC8/view?usp=drivesdk" },
       { f: "24 nov 2026", t: "Kitchen Review and Bedroom Vocabulary / Repaso de cocina y vocabulario de recámara", u: "https://drive.google.com/file/d/1z5695eGvOsrlEZuqjfjtlevnnRTZiLzV/view" },
@@ -549,7 +579,7 @@ var GRUPOS = [
     grabacionesGrupo1: GRABACIONES_GRUPO_1
   },
   {
-    id: "erick", nombre: "Erick — Individual", nivel: "Sesiones individuales",
+    id: "erick", nombre: "Erick — Individual", nivel: "Sesiones individuales", clave: "bumper1",
     intro: "Grabaciones de tus sesiones individuales y el material de estudio de cada una.",
     vacio: "Aquí aparecerán tus sesiones individuales con su material de estudio.",
     grabaciones: [
@@ -607,6 +637,7 @@ var ICON_PLAY = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"
 var ICON_VIDEO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m22 8-6 4 6 4V8Z"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>';
 var ICON_DOWNLOAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
 var ICON_GROUP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>';
+var ICON_LOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>';
 
 var sessionWrap = document.getElementById("session-wrap");
 var sessionGroup = document.getElementById("session-group");
@@ -1050,6 +1081,48 @@ function renderGrupo(){
   }
 }
 
+/* Pantalla de acceso: la página abre aquí y no muestra ningún contenido
+   hasta que el alumno escribe la contraseña de su grupo. Cada contraseña
+   abre solo la sección de su grupo. */
+function renderAcceso(error){
+  activo = -1;
+  filtro = "";
+  vista = "grabaciones";
+  sesionSel = null;
+  sesionTab = "grabacion";
+  sessionWrap.hidden = true;
+  contentEl.hidden = false;
+
+  var html = '<div class="acceso-card">' +
+    '<span class="sec-icon acceso-icon" aria-hidden="true">' + ICON_LOCK + "</span>" +
+    '<h1 class="acceso-title">Acceso de alumnos</h1>' +
+    '<p class="acceso-text">Escribe la contraseña de tu grupo para entrar a las grabaciones de tus sesiones y a tu material de estudio.</p>' +
+    (error ? '<p class="acceso-error" role="alert">' + esc(error) + "</p>" : "") +
+    '<form class="acceso-form" id="acceso-form">' +
+      '<label for="acceso-clave">Contraseña del grupo</label>' +
+      '<input type="password" id="acceso-clave" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Contraseña">' +
+      '<button type="submit" class="acceso-btn">Entrar</button>' +
+    "</form></div>";
+  contentEl.innerHTML = html;
+
+  var form = document.getElementById("acceso-form");
+  var input = document.getElementById("acceso-clave");
+  form.addEventListener("submit", function(ev){
+    ev.preventDefault();
+    var valor = input.value.trim();
+    for (var i = 0; i < GRUPOS.length; i++){
+      if (GRUPOS[i].clave === valor){
+        abrirGrupo(i);
+        return;
+      }
+    }
+    renderAcceso("Contraseña incorrecta. Revisa la contraseña de tu grupo y vuelve a intentarlo.");
+    var nuevo = document.getElementById("acceso-clave");
+    if (nuevo) nuevo.focus();
+  });
+  if (error) input.focus();
+}
+
 function abrirGrupo(indice){
   activo = indice;
   filtro = "";
@@ -1106,12 +1179,12 @@ function renderIndice(){
 }
 
 gruposBtn.addEventListener("click", function(){
-  renderIndice();
+  renderAcceso("");
   contentEl.focus();
   window.scrollTo(0, 0);
 });
 
-renderIndice();
+renderAcceso("");
 </script>
 </body>
 </html>
