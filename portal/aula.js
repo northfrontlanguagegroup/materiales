@@ -1034,6 +1034,7 @@ async function setRemember(account,enabled,isActive){
 async function initialScreen(){
   const token=Vault.consent();
   login();
+  if(mailAvailable&&new URLSearchParams(location.search).get('prueba')==='correo')return deliveryCheck();
   if(!token)return;
   const seq=epoch;
   setPage('<main tabindex="-1" class="wrap main"><p class="loading" role="status">Abriendo tu perfil…</p></main>');
@@ -2658,7 +2659,7 @@ function bookView(){
   <div class="actions">${btn('read',icon('book')+'Leer aquí','btn primary')}${external(drive(book),'Abrir en Drive '+icon('open'))}${external('https://drive.google.com/uc?export=download&id='+book,icon('down')+'Descargar')}</div><div id="reader" hidden></div></div>`:'');
 }
 
-const mailEndpoint='';
+const mailEndpoint='https://script.google.com/macros/s/AKfycbzaCbtskbM_vGHaMYlwrXJxSjlyIcRwJFrCVS8SEpgtDxkjU2uWZde5ygIf_dGkEmH_LQ/exec';
 const mailAvailable=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{16,180}\/exec$/.test(mailEndpoint);
 const mailInput=(optional=false)=>`<div><label for="mailAddress">Correo de recuperación${optional?' (opcional)':''}</label>
   <input type="email" id="mailAddress" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="nombre@correo.com" ${optional?'':'required'}>
@@ -2685,6 +2686,29 @@ async function mailRequest(packet){
     throw new Error(causes[result?.error]||problem);
   }
   return result;
+}
+// Optional delivery check. It cannot open, link, or change a student profile.
+// It uses the normal provider and limits. The URL never carries an address or code.
+function deliveryCheck(){
+  const box=$('.gateBox');
+  box.innerHTML=`<div class="eyebrow">NorthFront · Prueba de correo</div>
+    <h1>Comprueba tu correo</h1>
+    <p class="muted">Recibe un código de seis dígitos sin crear ni modificar un perfil. Para vincular el correo, entra a tu grupo y abre Mi perfil.</p>
+    <form id="deliveryCheck">${mailInput()}
+      <p class="tiny muted">NorthFront usa Google para enviarte el código. Solo solicítalo para tu propia dirección.</p>
+      <button class="btn primary full" type="submit">Enviar código de prueba ${icon('arrow')}</button></form>
+    <a class="classic" href="./">Ir al aula</a>`;
+  const form=$('#deliveryCheck');
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const email=$('#mailAddress').value.trim().toLowerCase();
+    await mailVerify({email,binding:Vault.bindingId(),purpose:'link'},()=>{
+      modal.close();
+      box.innerHTML=`<div class="eyebrow">NorthFront · Prueba de correo</div>
+        <h1>¡Código correcto!</h1><p class="muted">La entrega funcionó. Para usar tu dirección en un perfil, abre Mi perfil y vincúlala desde ahí.</p>
+        <a class="btn primary full" href="./">Ir al aula ${icon('arrow')}</a>`;
+    });
+  };
 }
 function mailStart(purpose,address=''){
   if(!mailAvailable)return;
@@ -2724,7 +2748,8 @@ function mailStart(purpose,address=''){
 }
 async function mailVerify(details,link,alias=''){
   const owner=profile,seq=epoch,reset=details.purpose==='recover';
-  modalBox(reset?'Recuperar mi perfil':'Verificar correo',`<form id="mailVerify" class="stack">
+  const test=!group&&!owner&&!reset;
+  modalBox(test?'Prueba de correo':reset?'Recuperar mi perfil':'Verificar correo',`<form id="mailVerify" class="stack">
     <p>Correo de recuperación<br><strong class="nf-address">${esc(details.email)}</strong></p>
     <div class="nf-mail" role="status" id="mailStatus"></div>
     <div><label for="mailCode">Código de seis dígitos</label><input id="mailCode" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div>
@@ -2733,7 +2758,7 @@ async function mailVerify(details,link,alias=''){
     <div class="error" role="alert"></div>
     <button class="btn primary" type="submit" disabled>${reset?'Guardar contraseña nueva':'Verificar mi correo'}</button>
     <button type="button" id="sendAgain" class="btn outline">Reenviar código</button>
-    ${btn('profile','Volver a Mi perfil','textbtn')}</form>`);
+    ${test?btn('close','Cambiar dirección','textbtn'):btn('profile','Volver a Mi perfil','textbtn')}</form>`);
   const form=$('#mailVerify'),status=$('#mailStatus'),again=$('#sendAgain'),field=$('#mailCode');
   const submit=form.querySelector('[type=submit]'),error=form.querySelector('.error');
   const active=()=>seq===epoch&&owner===profile&&form.isConnected&&modal.open;
@@ -2766,7 +2791,10 @@ async function mailVerify(details,link,alias=''){
       const verified=await mailRequest({...details,action:'verify',code:field.value});
       if(!active())return;
       const {email,binding}=details;
-      if(reset){
+      if(test){
+        if(!/^[0-9a-f]{32}$/.test(verified.key))throw new Error('No se pudo confirmar el código.');
+        link();
+      }else if(reset){
         const account=await Vault.resetByEmail(group.id,alias,email,binding,verified.key,pass,active);
         if(!active())return;
         profile=account;state=account.data;run=summary=null;saveError='';modal.close();
