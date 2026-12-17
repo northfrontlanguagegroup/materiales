@@ -110,6 +110,12 @@ try{
       }
       check(names.size===3&&located.size===3&&[...located].every(t=>names.has(t)),'Directions tested different parts');
       check(get('.pt-complete h1').textContent.includes((6-mistakes.length)+' de 6'),'Missing six-question result');
+      if(rewards){
+        const receipt=get('.pt-complete p').textContent;
+        const coins=state.career.coins-before.coins;
+        check(receipt.includes('+'+coins+' monedas y +'+rewards+' XP.'),'Receipt differs from credited balance');
+        check(receipt.includes('bono semanal')===(coins>rewards),'Incorrect weekly prize label');
+      }
       rounds++;
     }
     const badges=()=>Object.values(state.career.partSkills||{}).filter(v=>v===3).length;

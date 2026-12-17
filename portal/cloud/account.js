@@ -52,7 +52,16 @@ export async function openAccount(auth,user,remember,requestedGroup,blank,onExpi
   }
   const account={
     cloud:true,group:open.group,data,remember,email:user.email,badge:open.badge??0,
-    classroom(){return request('nf_classroom',{})},
+    async classroom(){
+      const materials=await request('nf_classroom',{});
+      account.admin=materials?.isAdmin===true;
+      return materials;
+    },
+    async manage(action,input={}){
+      ensure();
+      if(!account.admin)throw Error('NF_FORBIDDEN');
+      return request('nf_admin',{p_action:action,p_input:input});
+    },
     async settings(action='read',changes={}){
       const result=await request('nf_profile',{p_action:action,p_revision:changes.revision??null,
         p_alias:changes.name??null,p_badge:changes.badge??null});

@@ -23,11 +23,20 @@ const fixture=`<!doctype html><html lang="es" data-nf-pilot><head><meta charset=
   window.GRUPOS=[];
   window.LIBROS={};window.EXAMENES={};
 </script></body></html>`;
-const files=new Map([[base,{contentType:'text/html',body:fixture}]]);
+// Optionally exercise the actual deployment bundle, including its local SDK.
+// Keep the test project URL and all identity/network fixtures in both modes.
+const bundle=process.env.NF_PILOT_DIST||'';
+const html=bundle?readFileSync(join(bundle,'index.html'),'utf8'):fixture;
+if(bundle){
+  assert.ok(html.includes('data-nf-pilot')&&!/drive[.]google|clave:|wa[.]me/.test(html));
+  assert.ok(!readFileSync(join(bundle,'portal/aula.js'),'utf8').includes('script.google.com/macros/s/'));
+  assert.ok(readFileSync(join(bundle,'portal/cloud/supabase.js')).equals(sdkBody));
+}
+const files=new Map([[base,{contentType:'text/html',body:html}]]);
 for(const dir of ['portal','portal/cloud','portal/career','portal/advanced']){
-  for(const file of readdirSync(dir)){
+  for(const file of readdirSync(join(bundle,dir))){
     const contentType=({js:'text/javascript',css:'text/css',woff:'font/woff'})[file.split('.').at(-1)];
-    if(contentType)files.set(base+dir+'/'+file,{contentType,body:readFileSync(join(dir,file))});
+    if(contentType)files.set(base+dir+'/'+file,{contentType,body:readFileSync(join(bundle,dir,file))});
   }
 }
 files.set(base+'portal/cloud/config.js',{contentType:'text/javascript',
@@ -38,6 +47,7 @@ const fetchStudent=email=>one('select id,email,email_confirmed_at,raw_user_meta_
 const passwords=new Map(), links=new Map(), sessions=new Map(), errors=[];
 const calls=[];
 const rpc={
+  nf_admin:['p_action','p_input'],
   nf_classroom:[],nf_profile:['p_action','p_revision','p_alias','p_badge'],
   nf_open:['p_alias','p_group','p_remember'], nf_close:[],
   career_step:['p_revision','p_action'], nf_save:['p_revision','p_data']
@@ -52,7 +62,7 @@ async function handle(route){
     const file=files.get(origin+url.pathname);
     return file?route.fulfill(file):route.abort();
   }
-  if(url.href==='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js')
+  if(!bundle&&url.href==='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/dist/umd/supabase.js')
     return route.fulfill({headers,contentType:'text/javascript',body:sdkBody});
   if(url.origin!==project)return route.abort();
   if(request.method()==='OPTIONS')return empty();
@@ -106,12 +116,19 @@ async function handle(route){
   const keys=rpc[name];
   assert.deepEqual(Object.keys(body).sort(),[...keys].sort());
   const args=keys.map((k,i)=>k+'=> $'+(i+1)).join(',');
-  const values=keys.map(k=>(k==='p_data'||(name==='career_step'&&k==='p_action'))?JSON.stringify(body[k]):body[k]);
-  const result=await db.transaction(async tx=>{
+  const values=keys.map(k=>(k==='p_input'||k==='p_data'||(name==='career_step'&&k==='p_action'))?JSON.stringify(body[k]):body[k]);
+  let result;
+  try{
+    result=await db.transaction(async tx=>{
+    if(name==='nf_classroom')await tx.exec('set transaction read only');
     await tx.exec('set local role authenticated');
     await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(claims)]);
     return (await tx.query('select public.'+name+'('+args+') as value',values)).rows[0].value;
   });
+  }catch(e){
+    if(!String(e.message).startsWith('NF_'))throw e;
+    return reply({message:e.message,code:e.code},400);
+  }
   return name==='nf_close'?empty():reply(result);
 }
 
@@ -157,12 +174,16 @@ try{
   const materials={group:{id:'g3',nombre:'Prueba',nivel:'Inicial',grabaciones:[
     {n:2,t:'Routes',f:'2 enero 2026',u:'https://drive.google.com/file/d/demo2/view'}]},exams:{},books:{}};
   await db.query("insert into private.nf_classrooms(group_code,materials) values('g3',$1)",[JSON.stringify(materials)]);
+  const {adminFlow}=await import('./cloud-admin-flow.mjs');
+  const adminTools={db,device,register,logout,one,email,base,original};
+  await adminFlow({...adminTools,empty:true});
   await db.query("insert into private.nf_enrollments(email,group_code) values ($1,'g3'),($2,'g3')",[email,peer]);
   const a=await device(390),b=await device(412);
   assert.notEqual(a.context(),b.context());
   await register(a,email);
   const {id}=await fetchStudent(email);
   assert.ok(calls.includes('nf_classroom'));
+  assert.equal(await a.locator('[data-act=admin]').count(),0);
   await a.click('header [data-act=profile]');
   await a.click('[data-act=manageCloud]');
   await a.locator('#nf-nickname').waitFor();
@@ -228,6 +249,7 @@ try{
   assert.equal(await b.locator('[data-cr=resume]').count(),0);
   await b.click('[data-cr=back]');
   await logout(b);
+  await adminFlow(adminTools);
   assert.deepEqual(errors,[]);
   console.log('PASS two devices, PKCE signup and reset, Dallas and bookmark restored after sign-out, distinct accounts with the same nickname (local PostgreSQL, simulated email/Auth).');
 }catch(error){

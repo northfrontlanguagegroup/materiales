@@ -1012,7 +1012,7 @@ let activeDevice=null,cloud=null,cloudLoader=null;
 function pilotAccess(){
   const gate=$('.gateBox');
   if(!pilot||!gate||group)return;
-  gate.innerHTML=`<div class="eyebrow">Aula privada · Grupo 3</div>
+  gate.innerHTML=`<div class="eyebrow">Aula privada · NorthFront</div>
     <h1>Tu cuenta NorthFront</h1>
     <p class="muted">Guarda tus apuntes, favoritos y viajes. Entra con el mismo correo para continuar en otro dispositivo.</p>
     <div class="nf-entry-buttons">${cloud?
@@ -1044,6 +1044,7 @@ async function setupCloud(){
         profile=account;group=found;state=account.data;current=run=summary=null;epoch++;
         query=saveError='';view='lessons';onlyStars=false;scrollList=0;
         modal.close();home();watchUpdates();
+        if(account.admin&&location.hash==='#alumnos')void openAdmin();
       }
     }));
   }
@@ -1084,7 +1085,7 @@ async function initialScreen(){
   const token=pilot?null:Vault.consent();
   if(profile?.cloud)profile.stop();
   login();
-  if(mailAvailable&&new URLSearchParams(location.search).get('prueba')==='correo')return deliveryCheck();
+  if(!pilot&&mailAvailable&&new URLSearchParams(location.search).get('prueba')==='correo')return deliveryCheck();
   const seq=epoch;
   try{
     await setupCloud();
@@ -2115,13 +2116,37 @@ function rows(){
       ${view==='lessons'?tags(s):'<span class="openKind">'+icon(view==='books'?'book':'exam')+(view==='books'?'Ver material':'Ver examen')+icon('next')+'</span>'}</button>${mark(s)}</div>`;
   }).join('');
 }
+function showClassroom(){
+  history.replaceState(history.state,'',location.pathname+location.search);
+  home();
+}
+async function openAdmin(){
+  if(!profile?.admin||!pilot||!group||current||liveLab)return;
+  const owner=profile;
+  if(!document.querySelector('#nf-admin-style')){
+    const style=document.createElement('link');
+    style.rel='stylesheet';style.id='nf-admin-style';style.href='./portal/cloud/admin.css';document.head.append(style);
+  }
+  try{
+    const {startAdmin}=await import('./cloud/admin.js');
+    if(owner!==profile||current||liveLab||modal.open)return;
+    history.replaceState(history.state,'',location.pathname+location.search+'#alumnos');
+    setPage(`<header class="top"><div class="wrap bar">
+      ${btn('adminHome',logo,'','','aria-label="NorthFront, volver al aula"')}
+      <div class="label grow">Administración</div>
+      <div class="end">${btn('adminHome','Mi aula','textbtn')}${btn('exit',icon('exit'),'circle','','aria-label="Cerrar sesión"')}</div>
+    </div></header><main id="nf-admin" class="wrap" tabindex="-1"></main>`);
+    const node=$('#nf-admin');
+    startAdmin({node,owner,modal,modalBox,esc,active:()=>profile===owner&&node.isConnected});
+  }catch{toast('No se pudo cargar el panel. Vuelve a intentarlo.')}
+}
 function home(restore=false){
   guardPage();
   liveLab=null;
   current=run=summary=null;
   const list=group.sessions,s=list.find(x=>x.id===state.recent)||list[0], [en,es]=split(s);
   const nav=[['lessons','Sesiones','list',list.length],['books','Materiales','book',list.filter(x=>x.book||x.guide).length],['exams','Exámenes','exam',list.filter(x=>x.quiz.length).length]];
-  setPage(shell(`${changesNotice()}<section class="banner">
+  setPage(shell(`${profile?.admin&&pilot?'<section class="nf-teacher"><span>'+icon('cap')+' Acceso de profesor</span>'+btn('admin','Administrar alumnos','btn solid')+'</section>':''}${changesNotice()}<section class="banner">
     <div class="eyebrow">${esc(group.nombre)} · Sesión ${s.n} · ${esc(date(s).split(' · ')[0])}</div>
     <h1>${esc(en)}</h1>${es?'<p class="desc">'+esc(es)+'</p>':''}
     <div class="actions">${btn('resume',(state.drafts[s.id]?'Continuar examen':state.recent?'Continuar sesión':'Abrir sesión')+icon('arrow'),'btn primary',s.n)}
@@ -2204,7 +2229,7 @@ function iframe(id,title,book=false){
 function guided(){
   if(current.guide===guide68)return reader68();
   const guide=current.guide,l=guide.sections[lesson],total=guide.sections.length;
-  const pocket='./portal/how-much.pdf';
+  const pocket=(pilot?'https://northfrontlanguagegroup.github.io/materiales/':'./')+'portal/how-much.pdf';
   return `<article class="panel stack">
    <div class="lessonTop"><span class="boxicon">${icon('book')}</span><div class="grow"><h2>Guía interactiva</h2><small class="muted">Parte ${lesson+1} de ${total} · Libro original, pág. ${l.page}</small></div></div>
    ${progress(lesson+1,total)}
@@ -3181,6 +3206,8 @@ document.addEventListener('click',async e=>{
   if(a==='cloud'&&cloud&&!profile){cloud.form('login',group?.id);return}
   if(!group)return;
   switch(a){
+    case 'admin':void openAdmin();break;
+    case 'adminHome':showClassroom();break;
     case 'route':goLab('route');break;
     case 'life':if(group.id==='av')goLab('life');break;
     case 'career':goLab('career');break;
@@ -3308,7 +3335,8 @@ document.addEventListener('click',async e=>{
 window.addEventListener('popstate',()=>{
   if(!group)return;
   guardPage();
-  if(modal.open){if(!modal.querySelector('[data-copying]'))modal.close();return}
+  if(modal.open){if(!modal.querySelector('[data-copying],[data-admin-busy]'))modal.close();return}
+  if($('#nf-admin')){showClassroom();return}
   if(liveLab){exitLab();return}
   if(current){home(true);return}
   modalBox('¿Salir del aula?',`<div class="stack">

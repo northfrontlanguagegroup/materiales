@@ -884,3 +884,6 @@ svg.nfRig{display:block;width:100%!important;height:auto!important;max-width:100
 #cloudForm{gap:14px}
 #nf-settings>*{min-width:0}
 @media(max-width:375px){.nf-emblems>div{grid-template-columns:repeat(3,1fr);gap:12px}.nf-id .nf-credit{gap:6px;font-size:.8rem}}
+.nf-teacher{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:18px}
+.nf-teacher>span{display:inline-flex;align-items:center;gap:9px;color:var(--muted);font-weight:700;font-size:.94rem}
+@media(max-width:470px){.nf-teacher>span{display:none}.nf-teacher .btn{width:100%}}

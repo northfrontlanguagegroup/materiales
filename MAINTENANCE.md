@@ -11,7 +11,7 @@ Si se borra temporalmente el archivo de entrada durante una carga, esa compilaci
 ## Comprobación después de una carga
 
 1. Comparar el archivo exportado con el contenido de `index.html` del commit en GitHub. La página publicada incorpora los recursos de presentación y su tamaño total cambia.
-2. Confirmar que el despliegue de esa revisión en Pages terminó bien y que `portal/version.txt` muestra la revisión esperada. El número de caracteres es informativo.
+2. Confirmar que el despliegue de esa revisión en Pages terminó bien y que `portal/version.txt` y el parámetro `v` de la hoja de estilos del aula corresponden a la revisión publicada. El número de caracteres es informativo.
 3. Abrir la liga de siempre en móvil y comprobar el grupo, la fecha, el título, todas las partes de la grabación, el libro y el examen en la vista del alumno.
 4. Para cotejar el HTML publicado con el original, retirar el bloque delimitado por `<!--nf:begin-->` y `<!--nf:end-->` (incluidos los marcadores) y retirar únicamente los marcadores `<!--nf:fonts` y `nf:fonts-->` que conservan las líneas de fuentes anteriores. Comparar el resultado y la exportación con el mismo fin de línea.
 
@@ -81,7 +81,7 @@ El indicador utiliza únicamente la calificación visible en `.num`. No consulta
 - Mantener mi sesión requiere elegir la opción en un dispositivo de confianza. Durante 30 días permite reabrir un perfil en ese navegador sin volver a escribir los datos de entrada. Solo se recuerda un perfil. Cambiar de grupo, cerrar el perfil o quitar la opción retira ese permiso. Quien tenga acceso al navegador puede usar la sesión recordada.
 - El acceso opcional usa una clave no exportable en IndexedDB y una marca de consentimiento local. Al reabrir se comprueban el plazo, el grupo y la versión de la clave del grupo. Si faltan permisos se mantiene el ingreso manual. Los perfiles anteriores conservan su formato.
 - En Mi perfil, el alumno puede generar un código de recuperación tras confirmar su contraseña. Debe guardarlo antes de necesitarlo. Crear otro invalida el anterior. Para usarlo se entra al mismo grupo y navegador, se elige Tengo un código de recuperación y se define una contraseña nueva. El código se usa una sola vez. Borrar los datos del sitio elimina también la copia local necesaria para recuperar el perfil.
-- Los avisos de novedades comparan las sesiones, grabaciones, libros y exámenes del grupo con la última versión vista por el perfil. Aparecen dentro del aula al volver a cargarla. El sitio no recopila direcciones de correo.
+- Los avisos de novedades comparan las sesiones, grabaciones, libros y exámenes del grupo con la última versión vista por el perfil. Aparecen dentro del aula al volver a cargarla. Los avisos del aula no usan el correo. La recuperación por correo es opcional para perfiles locales.
 - Ejecutar `node tests/access.test.mjs` desde la raíz con Playwright y Chromium. Usar siempre grupos y datos ficticios para las pruebas de acceso.
 
 ### Correo opcional para recuperar el perfil

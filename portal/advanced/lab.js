@@ -221,7 +221,7 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
     lab.innerHTML=`<div class="ax">
       <div class="ax-row">${btn('back',icon('back')+label,'textbtn')}<span class="ax-level">Avanzado</span></div>
       ${content}
-      <p class="ax-foot">Práctica sin calificación. Usa el audio con el vehículo estacionado. ${profile?'Avance en tu perfil local.':local?'Los invitados de Avanzado comparten el progreso en este navegador.':'El progreso se conservará solo durante esta sesión.'}</p></div>`;
+      <p class="ax-foot">Práctica sin calificación. Usa el audio con el vehículo estacionado. ${profile?.cloud?'Avance en tu cuenta de NorthFront.':profile?'Avance en tu perfil local.':local?'Los invitados de Avanzado comparten el progreso en este navegador.':'El progreso se conservará solo durante esta sesión.'}</p></div>`;
     lab.onclick=e=>{
       const b=e.target.closest('[data-ax]');
       if(!b||b.disabled||!lab.contains(b))return;

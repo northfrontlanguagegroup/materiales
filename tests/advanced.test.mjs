@@ -234,6 +234,17 @@ try{
     hit('review');
     check(!!find('pick0'),'Optional review did not start');
 
+    const guest=localStorage.getItem('nf.av.practice.1');
+    load({cloud:true});
+    check(lab.querySelector('.ax-foot').textContent.includes('cuenta de NorthFront'),'Cloud destination missing');
+    hit('course');hit('mixed');
+    const recorded=JSON.stringify(saved.advanced.course.round);
+    load({cloud:true});
+    check(!!find('resume')&&recorded===JSON.stringify(round('course')),'Course round missing from cloud snapshot');
+    check(guest===localStorage.getItem('nf.av.practice.1'),'Cloud round changed local guest progress');
+    load(true);
+    check(lab.querySelector('.ax-foot').textContent.includes('perfil local'),'Local destination missing');
+
     release();
     return counts;
   });

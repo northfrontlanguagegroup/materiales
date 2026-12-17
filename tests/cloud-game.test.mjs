@@ -19,10 +19,10 @@ const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||u
 const errors=[], calls=[];
 let dropShopResponse=false;
 
-async function phone(width){
-  const {id:session,user_id}=(await db.query('insert into auth.sessions(user_id) select id from auth.users returning id,user_id')).rows[0];
+async function phone(width,group='g3'){
+  const {id:session,user_id}=(await db.query('insert into auth.sessions(user_id) select id from auth.users where email=$1 returning id,user_id',[group+'@example.invalid'])).rows[0];
   const open=async (query,args=[])=>db.transaction(async tx=>{
-    await tx.query("select set_config('request.jwt.claims',json_build_object('session_id',$1::uuid,'sub',id,'role','authenticated')::text,true) from auth.users",[session]);
+    await tx.query("select set_config('request.jwt.claims',json_build_object('session_id',$1::uuid,'sub',$2::uuid,'role','authenticated')::text,true)",[session,user_id]);
     await tx.exec('set local role authenticated');
     return (await tx.query(query,args)).rows[0].result;
   });
@@ -50,14 +50,14 @@ async function phone(width){
   });
   await page.goto('https://northfront.invalid/');
   await page.addScriptTag({content:curriculum});
-  await page.evaluate(async userID=>{
+  await page.evaluate(async ({userID,group})=>{
     const {openAccount}=await import('/account.js');
     const profile=await openAccount({rpc:window.rpc},{id:userID,user_metadata:{display_name:'Ruta17'}},
-      true,'g3',()=>({}),()=>{throw Error('Unexpected session expiry')});
+      true,group,()=>({}),()=>{throw Error('Unexpected session expiry')});
     const {startCareer}=await import('/game.js');
     const state=window.student=profile.data;
     const empty=()=>'';
-    startCareer({lab:document.querySelector('#lab'),group:{id:'g3'},profile,state,
+    startCareer({lab:document.querySelector('#lab'),group:{id:group},profile,state,
       record:()=>{throw Error('Unexpected notebook write')},speaker:empty,stopVoice:empty,
       icon:empty,esc:String,toast:empty,progress:empty,shuffle:x=>[...x],exitLab:empty,
       missions,newG4,roads,g3Cards,g3Reference,cityScene:empty,
@@ -69,17 +69,34 @@ async function phone(width){
     };
     window.solve=()=>{
       if(document.querySelector('[data-cr="say0"]'))return hit('say0');
-      const card=g3Cards[+student.career.trip.queue[0].id.slice(3)];
-      hit('intent0');
+      const id=student.career.trip.queue[0].id;
+      let line;
+      if(group==='g3'){
+        line=g3Cards[+id.slice(3)][1].replaceAll('|',' ');
+        hit('intent0');
+      }else{
+        const common={cdl:roads.g3.stops[4],origin:roads.g4.stops[1],dock:roads.g3.stops[5],seal:roads.g4.stops[3]};
+        const stops=[...roads[group].stops];
+        if(group==='av')stops.push(...roads.g3.stops.slice(0,4),...[1,2,4,5].map(i=>roads.individual.stops[i]));
+        line=id.startsWith('m')?[...missions.g4[3],...newG4[3]][+id.slice(1)][2].replaceAll('|',' '):(common[id]||stops[+id.slice(1)])[1];
+      }
       const input=document.querySelector('#cr-word');
       if(input){
-        const words=card[1].replaceAll('|',' ').split(' ');
+        const words=line.split(' ');
         input.value=words.at(words.length<=3?-1:-2).toUpperCase();
         input.dispatchEvent(new Event('input'));
-      }else card[1].split('|').forEach((_,i)=>hit('add'+i));
+      }else{
+        // These fixtures keep the original order with a possible extra tile at the end.
+        for(const tile of document.querySelectorAll('.cr-pool [data-cr^="add"]')){
+          if(!line)break;
+          if(!line.startsWith(tile.textContent))throw Error('Unexpected tiles in '+group);
+          line=line.slice(tile.textContent.length).trimStart();
+          hit(tile.dataset.cr);
+        }
+      }
       hit('check');
     };
-  },user_id);
+  },{userID:user_id,group});
   const run=async (...ids)=>{
     for(const id of ids){
       await page.evaluate(id=>{
@@ -97,7 +114,10 @@ async function phone(width){
 }
 
 try{
-  await db.exec("insert into private.nf_enrollments(email,group_code) values('ruta17@example.com','g3'); insert into auth.users(email,email_confirmed_at) values ('ruta17@example.com',now())");
+  for(const group of ['g2','g3','g4','av']){
+    await db.query('insert into private.nf_enrollments(email,group_code) values ($1,$2)',[group+'@example.invalid',group]);
+    await db.query('insert into auth.users(email,email_confirmed_at) values ($1,now())',[group+'@example.invalid']);
+  }
   const a=await phone(390),b=await phone(412);
   await a.run('double','solve');
   assert.equal(calls.filter(v=>v==='start').length,1);
@@ -125,8 +145,16 @@ try{
     assert.deepEqual([student.xp,student.coins,student.parts.Rines,student.unlocked.Rines],[55,25,1,[1]]);
   }
   assert.equal(calls.filter(v=>v==='shop').length,1);
+  for(const group of ['g2','g4','av']){
+    const current=await phone(375,group);
+    await current.run('route-0');
+    for(let i=0;i<5;i++)await current.run('solve','next');
+    const result=await current.read();
+    assert.deepEqual([result.trip,result.trips,result.xp,result.coins],[null,1,50,50],group);
+    assert.deepEqual(result.ability.map(a=>a.hits),[1,1,3],group);
+  }
   assert.deepEqual(errors,[]);
-  console.log('PASS Dallas, stale device, resume, weekly replay, part mastery, purchase recovery across two mobile browser contexts');
+  console.log('PASS Dallas in four groups, stale device, resume, weekly replay, part mastery, purchase recovery across mobile browser contexts');
 }finally{
   await browser.close();
   await db.close();

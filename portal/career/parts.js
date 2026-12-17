@@ -259,7 +259,7 @@ function nfRear(c){
   const primary='btn primary';
   const getPref=(n,a)=>Number.isInteger(n)&&a[n]?n:0;
   let view=getPref(c.partView,groups),level=getPref(c.partLevel,levels);
-  let selected=0,voice=null,deck=[],i=0,earned=0,correct=0,errors=[];
+  let selected=0,voice=null,deck=[],i=0,earned=0,correct=0,errors=[],startingCoins=0,startingXP=0;
   const data=()=>groups[view][2];
   const covered=()=>data().filter(done).length;
   const button=(id,txt,on)=>`<button type="button" data-cr="pt-${id}" aria-pressed="${on}">${txt}</button>`;
@@ -344,6 +344,7 @@ function nfRear(c){
     if(!quick&&first[2]===other[0])other.push(other.shift());
     deck=[...first.map(card=>({card,bit:1})),...other.map(card=>({card,bit:2}))];
     i=correct=earned=0;errors=[];
+    startingCoins=c.coins;startingXP=c.xp;
     turn();
   }
   function turn(){
@@ -403,11 +404,13 @@ function nfRear(c){
   }
   function finish(){
     const misses=[...new Set(errors)],quick=deck.length===2;
+    // The weekly prize may be credited during this very round.
+    const coins=c.coins-startingCoins,xp=c.xp-startingXP;
     const next=quick?data().findIndex(card=>!done(card)&&card!==deck[0].card):-1;
     const retry=quick&&!done(deck[0].card);
     const again=quick?(retry?'Reintentar esta pieza':next>=0?'Siguiente pieza':'Repetir esta pieza'):'Otra ronda';
     page(`<section class="pt-card pt-complete"><span class="eyebrow">Taller · ${groups[view][0]}</span><h1>${correct} de ${deck.length} aciertos</h1>
-      <p>${earned?'Dominaste '+earned+(earned===1?' pieza nueva.':' piezas nuevas.')+' +'+earned*5+' monedas y +'+earned*5+' XP.':deck.every(({card})=>done(card))?'Ya dominaste esta selección. Puedes repasar sin perder tu avance.':'Ya se guardaron tus aciertos. Puedes volver a intentarlo cuando quieras.'}</p>
+      <p>${earned?'Dominaste '+earned+(earned===1?' pieza nueva.':' piezas nuevas.')+' +'+coins+' monedas y +'+xp+' XP.'+(coins>xp?' Incluye el bono semanal.':''):deck.every(({card})=>done(card))?'Ya dominaste esta selección. Puedes repasar sin perder tu avance.':'Ya se guardaron tus aciertos. Puedes volver a intentarlo cuando quieras.'}</p>
       <strong>${covered()} de ${data().length} dominadas en esta vista</strong>${progress(covered(),data().length)}
       ${misses.length?`<h2>Para repasar</h2>${misses.map(card=>`<p lang="en"><b>${esc(card.en)}</b> · <span lang="es">${esc(card.es)}</span></p>`).join('')}`:''}
       <div class="actions">${action('pt-go',again,primary)}${action('pt-home','Explorar piezas')}${action('pt-return',leaveLabel)}</div></section>`,id=>{

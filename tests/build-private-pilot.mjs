@@ -16,7 +16,7 @@ const auth=readFileSync('portal/cloud/auth.js','utf8');
 if(!auth.includes(integrity))throw Error('Unexpected SDK build');
 const dest=join(output,'portal');
 mkdirSync(dest,{recursive:true});
-for(const file of ['aula.js','aula.css','exam-status.js','DMSans_400Regular.woff','DMSans_700Bold.woff','BarlowCondensed_700Bold.woff',
+for(const file of ['aula.js','aula.css','exam-status.js','DMSans_400Regular.woff','DMSans_700Bold.woff','BarlowCondensed_700Bold.woff','Barlow-OFL.txt','DMSans-OFL.txt',
  'cloud','career','advanced'])cpSync('portal/'+file,join(dest,file),{recursive:true,
  filter:name=>!name.includes('/node_modules/')&&!name.endsWith('.map')});
 writeFileSync(join(dest,'cloud/supabase.js'),sdk);
