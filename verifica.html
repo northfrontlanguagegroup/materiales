@@ -1,0 +1,11 @@
+---
+layout: null
+permalink: /portal/version.txt
+sitemap: false
+---
+{%- capture original -%}{% include_relative index.html %}{%- endcapture -%}
+{%- assign piezas = original | split: "</head>" -%}
+NorthFront
+versión {{ site.github.build_revision }}
+caracteres {{ original | size }}
+{% if piezas.size == 2 and original contains "var GRUPOS =" and original contains "var LIBROS =" and original contains "var EXAMENES =" %}catálogo compatible{% else %}revisar formato{% endif %}
