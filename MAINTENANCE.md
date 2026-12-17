@@ -29,7 +29,7 @@ Desde Zona de práctica, el botón Modo carrera carga los módulos de `portal/ca
 ### Para el profesor
 
 1. Enviar al grupo a Dallas y pedir que identifique qué dato cambió en el despacho. Cada alumno debe explicar en voz alta qué cambió y qué se mantiene. En Avanzado, pedir que justifique su lectura de “stands”.
-2. En el taller, elegir el tracto y escribir una compañía ficticia si se comparte el dispositivo. En Juegos de inglés, jugar Localiza la pieza. Al terminar, describir una falla completa en inglés.
+2. En el taller, elegir el tracto y escribir una compañía ficticia si se comparte el dispositivo. En Partes del camión, tocar un número y practicar cómo nombrar y ubicar la pieza. Al terminar, describir una falla completa en inglés.
 3. En Mi progreso, revisar aciertos al primer intento en despacho, bodega y clase. Usar Practicar en el área más débil. Repasar frases recupera los errores sin gastar monedas. El nivel del juego refleja práctica acumulada y los exámenes mantienen su propia calificación.
 
 ### Compatibilidad
@@ -37,6 +37,14 @@ Desde Zona de práctica, el botón Modo carrera carga los módulos de `portal/ca
 - Conservar los índices de las seis primeras rutas, las claves de ejercicios y los primeros índices de Modelo, Pintura, Rines y Accesorios. Agregar nuevas opciones al final. Los viajes anteriores conservan entre tres y cinco paradas. Los nuevos incluyen despacho y recibo en bodega.
 - Los perfiles guardan su partida mediante el mecanismo existente del aula. El avance de invitados se comparte en el mismo grupo y navegador. Solo se guardan identificadores, progreso y personalización. No se guardan grabaciones ni respuestas escritas de los retos. Los sellos por ciudad y las estadísticas nuevas comienzan con esta versión.
 - Las situaciones, operadores y bodegas son ficticios. En `cities.js`, cada destino incluye la fuente de su referencia cultural, las tareas de despacho y recepción, dos niveles y explicaciones. El primer elemento de cada lista de respuestas es la clave antes de barajar.
+
+### Práctica corta, recompensas y compañeros
+
+- Partes del camión tiene 29 términos entre frente, costado y caja seca. Cada pareja de aciertos al nombrar y ubicar vale 5 monedas y 5 XP una sola vez por término, incluso en rondas distintas. Hay prácticas de dos o seis preguntas en tres niveles. Radio, parejas y andén pagan solo la mejora del récord personal.
+- Cada destino da monedas, XP y crédito de entrega una vez por semana local, al acertar al menos la mitad de las paradas al primer intento. Si faltan aciertos se puede volver a intentar. El bono semanal de 25 monedas se gana una vez al alcanzar 100 XP. Comprar conserva la XP.
+- Las compras nuevas de 1 a 39 monedas requieren una pieza dominada o un examen entregado. De 40 a 99 piden dos piezas o un examen. Desde 100 piden cuatro piezas o dos exámenes distintos del grupo. Las metas se conservan y en una compra conjunta se usa la más alta entre los artículos nuevos. Se respetan compras anteriores.
+- Mi convoy ofrece cinco preguntas por semana y tarjetas voluntarias con el diseño, apodo de juego y avance. Se actualizan al intercambiar el código de nuevo. El control de errores del código detecta fallos al copiar. Las marcas son amistosas, se guardan en el navegador y no otorgan moneda, XP ni calificación. Para jugar por separado en el mismo teléfono hay que usar perfiles distintos.
+- Ejecutar también `node tests/parts.test.mjs` y `node tests/convoy.test.mjs`. Al modificar los módulos de piezas o convoy, actualizar su versión en los dos imports de `workshop.js`.
 
 ### Referencias visuales del taller
 

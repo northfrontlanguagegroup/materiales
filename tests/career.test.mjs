@@ -33,6 +33,13 @@ try{
   await page.goto('https://career.invalid/');
   await page.addScriptTag({content:lessonData});
   const outcome=await page.evaluate(async recordings=>{
+    // Freeze the page on a Wednesday, then advance one week for the rollover check.
+    const Calendar=Date, initialDate=Calendar.UTC(2027,0,6,18);
+    let clock=initialDate;
+    window.Date=class extends Calendar{
+      constructor(...args){super(...(args.length?args:[clock]))}
+      static now(){return clock}
+    };
     const {startCareer}=await import('/game.js');
     const {careerCities}=await import('/cities.js');
     const lab=document.getElementById('lab');
@@ -172,19 +179,87 @@ try{
       check(state.career.skills.radio0<0,'Unreviewed mistake forgotten');
       hit('study');hit('ans0');hit('next');hit('ans0');hit('next');
       check(!Object.values(state.career.skills).some(s=>s<0),'Review did not clear errors');
+      clock=initialDate;
+      const rewards=()=>{
+        const {coins,xp,weekly,trips,streak,best,visits,unlocked}=state.career;
+        return JSON.stringify({coins,xp,weekly,trips,streak,best,visits,unlocked});
+      };
+      const startCity=i=>{hit('atlas');hit('see'+i);hit('route-'+i)};
+      const finishCity=(missesAt=[])=>{
+        const t=state.career.trip;
+        let step=0;
+        while(t.queue.length){
+          check(step<2*t.count,'Unbounded correction queue');
+          solve(missesAt.includes(step++));hit('next');
+        }
+        check(state.career.trip===null,'Trip was not settled');
+      };
+      // Two of five first tries, even after corrections, must leave Dallas payable.
+      load(id,{});startCity(0);finishCity([0,1,4]);
+      check(state.career.coins===0&&state.career.visits[0]===0&&state.career.trips===0,'Low score awarded coins or progress');
+      load(id,profileSave);
+      startCity(0);finishCity();
+      check(state.career.trips===1&&state.career.visits[0]===1&&state.career.coins===50,'Low score consumed city eligibility');
+
+      // Half rounded up means 3/6 and 4/7. One fewer is practice only.
+      for(const [city,count] of [[2,6],[4,7]]){
+        load(id,{trips:9});startCity(city);
+        const minimum=Math.ceil(count/2);
+        finishCity([0,1,2,count-1]);
+        check(state.career.trips===9&&!state.career.coins&&!state.career.xp&&!state.career.visits[city],
+          'A score below '+minimum+'/'+count+' earned a reward');
+        hit('route-'+city);finishCity([0,1,count-1]);
+        check(state.career.trips===10&&state.career.visits[city]===1&&state.career.xp===10*count-15&&
+          state.career.coins===careerCities[city].fee-10,'Threshold '+minimum+'/'+count+' rejected or paid incorrectly');
+      }
+
+      // The first qualifying delivery includes the event and streak. Replays do not
+      // build badges, streaks, weekly XP or additional route unlocks, even after reload.
       load(id,{});
       for(let delivery=1;delivery<=3;delivery++){
-        hit('atlas');hit('see0');hit('route-0');
-        for(let step=0;step<5;step++){solve();hit('next')}
-        weeklyTrips++;check(state.career.weekly===50*delivery,'Weekly XP');
-        check(state.career.coins===[0,50,130,190][delivery],'Weekly reward or streak');
-        hit('back');
+        const before=rewards();
+        startCity(0);
+        if(delivery===2){solve();load(id,profileSave);hit('resume')}
+        finishCity();weeklyTrips++;
+        const c=state.career;
+        check(c.coins===50&&c.xp===50&&c.weekly===50,'Dallas weekly reward paid incorrectly');
+        check(c.streak===1&&c.trips===1&&c.visits[0]===1,'Replay changed first-visit credit');
+        if(delivery>1)check(before===rewards(),'Replay changed reward state');
+        hit('back');load(id,profileSave);
+        hit('atlas');hit('see3');
+        check(find('route-3')?.disabled,'Replays unlocked a destination');
+        load(id,profileSave);
       }
+      // Preserve the original weekly bonus and streak checks using fresh cities.
+      startCity(1);finishCity();hit('back');
+      check(state.career.weekly===100&&state.career.streak===2&&state.career.coins===135,'Weekly reward or second city bonus missing');
+      startCity(6);finishCity();hit('back');
+      check(state.career.weekly===150&&state.career.streak===3&&state.career.coins===195,'Weekly bonus repeated or third streak missing');
+      const earned=rewards();
+      startCity(1);finishCity();
+      check(rewards()===earned,'Revisiting a different paid city changed rewards');
+      clock+=7*86400000;
+      load(id,profileSave);
+      check(state.career.weekly===0,'New week did not reset weekly XP');
+      startCity(0);finishCity();
+      check(state.career.weekly===50&&state.career.xp===200&&state.career.visits[0]===2&&
+        state.career.trips===4&&state.career.coins>195,'Dallas did not become payable again');
+      const renewed=rewards();
+      load(id,profileSave);startCity(0);finishCity();
+      check(renewed===rewards(),'New week allowed duplicate payout');
+
+      // Shared guest storage must also persist a started trip and its settled reward.
       const guestKey='nf.carrera.1.'+id;
       localStorage.removeItem(guestKey);
       load(id,null,false);hit('route-0');solve();load(id,null,false);
       check(state.career.trip?.done===1,'Guest resume failed');
-      const valid=state.career;
+      const valid=structuredClone(state.career);
+      hit('resume');finishCity();
+      check(state.career.coins===50&&state.career.trips===1,'Guest payout missing');
+      const guestPaid=rewards();
+      load(id,null,false);startCity(0);finishCity();
+      load(id,null,false);
+      check(guestPaid===rewards()&&!find('resume'),'Guest replay paid again or re-opened the trip');
       load(id,{...valid,trip:{route:100,count:1,done:1,errors:0,queue:[]}});
       check(!state.career.trip&&!!find('route-0'),'Unknown route must not prevent dashboard access');
     }

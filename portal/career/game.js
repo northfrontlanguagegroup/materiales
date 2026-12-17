@@ -1,5 +1,5 @@
 export function startCareer({lab,group,state,profile,record,speaker,stopVoice,icon,esc,toast,progress,shuffle,exitLab,goLab,
-  missions,newG4,roads,g3Cards,g3Reference,careerCities:routes,cityScene,truckSVG,openWorkshop,modelName,careerArcade,partsGame}){
+  missions,newG4,roads,g3Cards,g3Reference,careerCities:routes,cityScene,truckSVG,openWorkshop,modelName,careerArcade,partsGame,masteredParts=()=>0,openConvoy,freeDemo=false,previewMode=false}){
   const key='nf.carrera.1.'+group.id;
   const groupKey=Object.prototype.hasOwnProperty.call(missions,group.id)?group.id:'individual', mission=missions[groupKey];
   const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
@@ -19,17 +19,26 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     if(profile){record();return}
     try{localStorage.setItem(key,JSON.stringify(c));local=true}catch{local=false}
   };
+  c.paidCities=Array.isArray(c.paidCities)?[...new Set(c.paidCities.filter(i=>Number.isInteger(i)&&routes[i]))]:[];
   function week(){
     const date=new Date();
     date.setDate(date.getDate()-(date.getDay()+6)%7);
     const monday=date.toDateString();
     if(c.week!==monday){
       c.record=Math.max(c.record,c.weekly);
-      c.week=monday;c.weekly=0;
+      c.week=monday;c.weekly=0;c.paidCities=[];
     }
-    return c.record?c.record+1:100;
+    return 100;
   }
   const level=()=>1+Math.floor(c.xp/100);
+  // A single credit path for games, new vocabulary and paid deliveries.
+  // Callers award only a verified improvement and save it with their progress.
+  function earn(xp,coins=xp){
+    if(!Number.isSafeInteger(xp)||xp<=0||!Number.isSafeInteger(coins)||coins<0)return 0;
+    const goal=week(),bonus=c.weekly<goal&&c.weekly+xp>=goal?25:0;
+    c.weekly+=xp;c.xp+=xp;c.coins+=coins+bonus;
+    return bonus;
+  }
   const positive=x=>Number.isSafeInteger(x)&&x>0?x:0;
   const cleanText=(x,max)=>typeof x==='string'?x.replace(/[\x00-\x1f\x7f]/g,'').slice(0,max):'';
   c.company=typeof c.company==='string'?cleanText(c.company,32):'NorthFront';
@@ -49,11 +58,12 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     ['radio','Radio de ruta','Escucha y contesta al oficial.','speaker'],
     ['pairs','Une las parejas','Une palabras de la ruta en inglés y español.','copy'],
     ['signs','Busca el andén','Lee las instrucciones y elige la puerta correcta.','pin'],
-    ['parts','Localiza la pieza','Identifica las partes de tu propia unidad en inglés.','search']
+    ['parts','Partes del camión','Toca, escucha y aprende en tres niveles.','search']
   ];
-  let handle;
+  let handle,stopParts;
   function frame(content,back=false,handler){
     handle=handler;
+    stopParts?.();stopParts=null;
     stopVoice();
     lab.innerHTML=`<section class="nfcar">
       <div class="cr-row rc-top">${action('back',icon('back')+(back?'Mi carrera':'Volver al aula'),'textbtn')}
@@ -67,6 +77,8 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       const id=b.dataset.cr;
       if(id==='back')return back?dashboard():exitLab();
       if(id==='garage')return garage();
+      if(id==='partsLab')return trainingLab();
+      if(id==='convoy')return convoy();
       if(advanced&&goLab&&['life','route'].includes(id))return goLab(id);
       if(id==='hub')return hub();
       if(id==='atlas')return atlas();
@@ -80,11 +92,38 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
     window.scrollTo(0,0);
   }
+  // Count a delivered exam once, only within this group. Grades, drafts and
+  // practice answers are never copied into the career or a shared truck card.
+  const requirements=()=>{
+    const ids=new Set((group.sessions||[]).filter(s=>s.quiz?.length).map(s=>s.id));
+    const exams=[...ids].filter(id=>Number.isInteger(state.results?.[id]?.attempts)&&state.results[id].attempts>0).length;
+    return {exams,mastered:masteredParts(c)};
+  };
   function garage(){
-    openWorkshop({c,frame,find,action,icon,save:()=>{
-      save();find('.cr-balance').innerHTML=balance();
-    }});
+    openWorkshop({c,frame,find,action,icon,requirements,profile,freeDemo,
+      startParts:back=>trainingLab(back,'Volver al taller'),save:()=>{
+        save();find('.cr-balance').innerHTML=balance();
+      }});
   }
+  function trainingLab(leave=dashboard,leaveLabel='Mi carrera'){
+    partsGame({c,frame,find,action,icon,esc,shuffle,progress,toast,save,leave,leaveLabel,onLeave:fn=>{stopParts=fn},
+      onMaster:()=>{
+        const bonus=earn(5);
+        find('.cr-balance').innerHTML=balance();
+        find('.rc-lvl').textContent='Nivel '+level();
+        return `Pieza dominada · +5 XP y +5 monedas${bonus?' · +25 por la meta semanal':''}`;
+      }});
+  }
+  function convoy(){
+    openConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile,groupKey,level,
+      mastery:masteredParts(c),stamps:stamps(),demo:previewMode});
+  }
+  function paid(i){return c.paidCities.includes(i)}
+  function fare(i){
+    const count=c.trip?.route===i?c.trip.count:stopCount(i);
+    return paid(i)?'Práctica · Ya cobraste esta semana':'Base de '+routes[i].fee+' monedas · Acierta '+Math.ceil(count/2)+' de '+count+' a la primera para cobrar';
+  }
+
   function scene(i,title,sub){
     return `<div class="rc-poster">${picture(i)}
       <div class="rc-heading"><div class="eyebrow">${sub}</div><h1>${title}</h1></div>
@@ -111,13 +150,17 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
           <div class="rc-dashes"></div>
           ${t?`<b>${t.done} de ${t.count} paradas resueltas</b>${progress(t.done,t.count)}`:
             `<b>Tu misión en inglés</b><p>Confirma el mensaje de despacho, responde al oficial y entrega la carga en la bodega.</p>`}
-          <div class="rc-payout"><b>+${r.fee} monedas</b> <b>Hasta ${(t?t.count:stopCount(i))*10} XP</b></div>
-          ${t?action('resume',(t.queue.length?'Continuar viaje':'Cobrar entrega')+icon('arrow'),'btn primary full'):action('route-'+i,'Iniciar viaje'+icon('arrow'),'btn primary full')}
+          <div class="rc-payout"><b>${fare(i)}</b></div>
+          ${t?action('resume',(t.queue.length?'Continuar viaje':'Ver resultado')+icon('arrow'),'btn primary full'):action('route-'+i,'Iniciar viaje'+icon('arrow'),'btn primary full')}
           ${action('atlas',icon('pin')+(t?'Ver destinos':'Cambiar destino'),'rc-link')}
         </section>
       </div>
+      <div class="nf-lanes">
+       ${action('partsLab',`<span class="nf-lane-icon">${icon('search')}</span><span><small>Entrenamiento visual</small><strong>Partes del camión</strong><span>${masteredParts(c)} dominadas · 3 niveles</span></span>${icon('next')}`,'nf-lane nf-tech')}
+       ${action('convoy',`<span class="nf-lane-icon">${icon('user')}</span><span><small>Reto entre compañeros</small><strong>Mi convoy</strong><span>Camiones y competencia semanal</span></span>${icon('next')}`,'nf-lane nf-club')}
+      </div>
       <div class="rc-menu">
-       ${shortcut('hub','play','Juegos de inglés','4 retos para practicar')}
+       ${shortcut('hub','play','Juegos de inglés','Radio, parejas, andén y piezas')}
        ${shortcut('garage','wrench','Mi taller',esc(modelName(c)))}
        ${shortcut('atlas','pin','Pasaporte',stamps()+' de '+routes.length+' destinos')}
        ${shortcut('study','book','Repasar frases',n?n+' para reforzar':'Práctica de tu grupo')}
@@ -128,14 +171,14 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
   }
   function atlas(){
     frame(`<div class="cr-row"><h1>Pasaporte de ruta</h1><strong>${stamps()} de ${routes.length} destinos</strong></div>
-      <p>${c.trip?'Termina la entrega en curso para iniciar otra. Puedes explorar las demás ciudades.':'Elige un destino para conocer el lugar y preparar tu entrega desde Laredo.'}</p>
+      <p>${c.trip?'Termina la entrega en curso para iniciar otra. Puedes explorar las demás ciudades.':'Cada destino paga una vez por semana. Puedes volver a practicar cuando quieras.'}</p>
       <div class="rc-cities">${order.map(i=>{
         const r=routes[i],locked=c.trips<r.need;
         return action('see'+i,`${picture(i)}
           <span class="rc-state">${r.code}</span>
           <span class="rc-cityline"><strong>${esc(r.city)}</strong>${c.visits[i]?icon('check'):icon(locked?'lock':'next')}</span>
           <small>${esc(r.landmark)}</small>
-          <span class="rc-meta">${locked?'Faltan '+countText(r.need-c.trips):c.visits[i]?'Sello obtenido · '+countText(c.visits[i]):r.cargo+' · '+r.fee+' monedas'}</span>`,'rc-city');
+          <span class="rc-meta">${locked?'Faltan '+countText(r.need-c.trips):paid(i)?'Ya cobrado · Practicar':r.cargo+' · '+r.fee+' monedas'}</span>`,'rc-city');
       }).join('')}</div>`,true,id=>{
         if(id.startsWith('see'))locationCard(+id.slice(3));
       });
@@ -148,7 +191,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
         <h2>${esc(r.landmark)}</h2><p>${esc(r.local)}</p>
         <div class="rc-dashes"></div>
         <p><b lang="en">${esc(r.load)}</b> · ${esc(r.cargo)}</p>
-        <p>${stopCount(i)} paradas · ${r.fee} monedas</p>
+        <p>${stopCount(i)} paradas · ${fare(i)}</p>
         ${c.trip?action('resume','Retomar viaje a '+routes[c.trip.route].city,'btn primary'):
           action('route-'+i,locked?'Faltan '+countText(r.need-c.trips):'Viajar a '+r.city,'btn primary',locked)}
         ${action('atlas','Otros destinos','rc-link')}</section></div>
@@ -181,23 +224,27 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
        <div class="cr-receipt">${[['Entregas',c.trips],['Ciudades visitadas',stamps()],['Mejor racha perfecta',c.best],['Frases acertadas a la primera dos veces o más',mastered],['Pendientes de repaso',missing().length],['Mejor semana terminada',c.record+' XP']].map(([k,v])=>`<div class="cr-row"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
        ${action('study','Practicar mis frases','btn primary')}</section></div>
       <section class="cr-card"><h2>Cómo subes de nivel</h2><p>Ganas un nivel cada 100 XP. Sumas 10 XP por parada al primer intento y 5 XP ${advanced?'si fallas y revisas la explicación':'si corriges'}. El pago de la ruta baja 5 monedas por parada fallada, una sola vez.</p>
-      <p>La racha de entregas perfectas añade hasta 15 monedas por viaje. La primera vez que alcanzas la meta semanal ganas 25 monedas.</p>
+      <p>Puedes cobrar cada ciudad una vez por semana al acertar al menos la mitad al primer intento. Las repeticiones sirven para practicar. Una racha de entregas perfectas añade hasta 15 monedas por viaje. La primera vez que alcanzas la meta semanal ganas 25 monedas.</p>
+      <h2>Juegos y piezas</h2>
+      <p>Por cada acierto que supere tu récord en radio, parejas o andén ganas 5 XP y 5 monedas. Nombrar y ubicar una pieza nueva vale lo mismo una sola vez. Repetirla en otro nivel sirve de repaso.</p>
+      <p>En el taller eliges entre practicar piezas o entregar exámenes. Las metas son acumulativas. Comprar usa tus monedas y conservas tu XP.</p>
       <p class="small">El nivel mide tu avance en el juego. Las prácticas no afectan tus exámenes.</p>${action('hub','Ver juegos y récords')}</section>`,true,id=>{
       if(/^drill[0-2]$/.test(id))review(+id.slice(-1));
     });
   }
   function hub(){
-    frame(`<div><h1>Juegos de inglés</h1><p>Resuelve cuatro retos por partida. Cada nuevo acierto de tu récord suma 5 XP y 5 monedas.</p></div>
-       <div class="rc-games">${games.map(([game,title,desc,sym],i)=>`<section class="cr-card"><span class="rc-sym">${icon(sym)}</span><h2>${title}</h2><p>${desc}</p><b>Mejor resultado · ${c.arcade[i]} / 4</b>${progress(c.arcade[i],4)}${action('game'+i,'Jugar'+icon('play'),'btn primary')}</section>`).join('')}</div>
+    frame(`<div><h1>Juegos de inglés</h1><p>Mejora tus récords o domina una pieza nueva para ganar 5 XP y 5 monedas.</p></div>
+       <div class="rc-games">${games.map(([game,title,desc,sym],i)=>`<section class="cr-card"><span class="rc-sym">${icon(sym)}</span><h2>${title}</h2><p>${desc}</p>${i===3?`<b>${masteredParts(c)} piezas dominadas</b>`:`<b>Mejor resultado · ${c.arcade[i]} / 4</b>${progress(c.arcade[i],4)}`}${action('game'+i,'Jugar'+icon('play'),'btn primary')}</section>`).join('')}</div>
        <section class="cr-row rc-strip"><div><b>Inglés en el taller</b><p class="small">Descubre el nombre de cada pieza mientras equipas tu camión.</p></div>${action('garage','Ir al taller')}</section>`,true,id=>{
       if(!id.startsWith('game'))return;
       const i=+id.slice(4);
-      const launch=i===3?partsGame:careerArcade;
+      if(i===3)return trainingLab(hub,'Juegos');
+      const launch=careerArcade;
       launch({frame,action,find,icon,esc,shuffle,speaker,stopVoice,c,groupKey,hub,game:games[i][0],
         onReward:(game,score)=>{
           const gain=Math.max(0,score-c.arcade[i])*5;
-          const goal=week(),bonus=c.weekly<goal&&c.weekly+gain>=goal?25:0;
-          c.arcade[i]=Math.max(score,c.arcade[i]);c.xp+=gain;c.weekly+=gain;c.coins+=gain+bonus;
+          const bonus=earn(gain);
+          c.arcade[i]=Math.max(score,c.arcade[i]);
           save();
           return gain?`Nuevo récord · +${gain} XP · +${gain+bonus} monedas${bonus?' con el reto semanal':''}`:`Récord · ${c.arcade[i]} de 4 al primer intento`;
         }});
@@ -348,10 +395,10 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       grade(t,item,ok,false);save();
       const box=find('.rc-scenario');
       box.classList.add(ok?'cr-good':'cr-miss');
-      box.innerHTML=`<h2 tabindex="-1">${ok?item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP':item.retry?'Repasemos la clave':'Revisa el mensaje · −5 monedas'}</h2>
+      box.innerHTML=`<h2 tabindex="-1">${ok?paid(t.route)?'¡Correcto!':item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP':item.retry||paid(t.route)?'Repasemos la clave':'Revisa el mensaje · −5 monedas'}</h2>
         ${ok?'':`<p>Elegiste <span lang="en">“${esc(response)}”</span>. ${advanced?'Puedes practicarla después de la entrega.':'Repetirás esta parada sin otro descuento.'}</p>`}
         <p>Practica esta respuesta en voz alta</p><b class="cr-answer" lang="en">${esc(card.line)}</b>
-        <p>${esc(card.why)}</p>${action('next',(t.queue.length?'Continuar':'Cobrar entrega')+icon('arrow'),'btn primary')}`;
+        <p>${esc(card.why)}</p>${action('next',(t.queue.length?'Continuar':'Ver resultado')+icon('arrow'),'btn primary')}`;
       box.querySelector('h2').focus({preventScroll:true});
       box.scrollIntoView({block:'nearest'});
     });
@@ -403,21 +450,33 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
   function deliver(t){
     if(t!==c.trip||t.queue.length||t.done!==t.count)return;
     const r=routes[t.route],{city,fee}=r;
-    const goal=week(),before=level();
-    const xp=t.count*10-t.errors*5,bonus=c.weekly<goal&&c.weekly+xp>=goal?25:0;
-    c.weekly+=xp;c.xp+=xp;c.trips++;c.visits[t.route]++;
-    c.streak=t.errors?0:c.streak+1;c.best=Math.max(c.streak,c.best);
-    const streak=Math.min(3,c.streak)*5,coins=fee-5*t.errors+bonus+streak+(t.extra?5:0);
-    c.coins+=coins;c.trip=null;
+    week();
+    const before=level();
+    const replay=paid(t.route),eligible=(t.count-t.errors)*2>=t.count;
+    const earning=!replay&&eligible;
+    const xp=earning?t.count*10-t.errors*5:0;
+    let coins=0,streak=0,bonus=0;
+    if(earning){
+      c.paidCities.push(t.route);
+      c.trips++;c.visits[t.route]++;
+      c.streak=t.errors?0:c.streak+1;c.best=Math.max(c.streak,c.best);
+      streak=Math.min(3,c.streak)*5;
+      coins=fee-5*t.errors+streak+(t.extra?5:0);
+      bonus=earn(xp,coins);
+      coins+=bonus;
+    }else if(!replay)c.streak=0;
+    c.trip=null;
     save();
-    const unlock=routes.filter(r=>r.need===c.trips).map(r=>r.city);
+    const unlock=earning?routes.filter(r=>r.need===c.trips).map(r=>r.city):[];
     const row=(label,value)=>`<span class="cr-row"><span>${label}</span><b>${value}</b></span>`;
     const dest=city==='Los Ángeles'?'Los Angeles':city;
-    frame(`<div class="rc-feature">${scene(t.route,city,c.visits[t.route]===1?'¡Nuevo sello!':'Entrega completada')}
+    frame(`<div class="rc-feature">${scene(t.route,city,earning?c.visits[t.route]===1?'¡Nuevo sello!':'Entrega completada':'Práctica terminada')}
       <section class="rc-bill"><div class="eyebrow">${t.count-t.errors} de ${t.count} al primer intento</div>
-        <h2>+${xp} XP · +${coins} monedas</h2>
+        ${earning?`<h2>+${xp} XP · +${coins} monedas</h2>
         ${row('Pago base',fee)}${t.errors?row(advanced?'Paradas para repasar':'Paradas corregidas','−'+5*t.errors):row('Racha perfecta de '+c.streak,'+'+streak)}
-        ${t.extra?row('Aviso de despacho','+5'):''}${bonus?row('Reto semanal','+25'):''}
+        ${t.extra?row('Aviso de despacho','+5'):''}${bonus?row('Reto semanal','+25'):''}`:
+        replay?'<h2>Destino ya cobrado</h2><p>Este viaje fue de práctica. Elige otra ciudad para ganar monedas o vuelve el lunes.</p>':
+          `<h2>Inténtalo otra vez</h2><p>Para cobrar necesitas ${Math.ceil(t.count*.5)} de ${t.count} al primer intento. Conservas la oportunidad de ganar las monedas de esta ciudad.</p>${action('route-'+t.route,'Reintentar viaje','btn solid')}`}
         ${before<level()?'<b>¡Subiste al nivel '+level()+'!</b>':''}
         ${unlock.length?`<p>Ya puedes viajar a ${unlock.join(' y ')}.</p>`:''}
         ${action('atlas','Elegir otra entrega','btn primary')}${action('garage','Ir al taller','rc-link')}</section></div>
@@ -436,7 +495,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     const {q,line,parts,hint,where,why,decoy}=card;
     const stage=item.retry?'Repaso':`Parada ${t.count-t.queue.filter(x=>!x.retry).length+1} de ${t.count}`;
     const title=routes[t.route].city;
-    const event=item.dispatch&&!item.retry;
+    const event=item.dispatch&&!item.retry&&!paid(t.route);
     const typed=!item.retry&&!item.help&&(!hard&&item.dispatch==='radio'||(c.skills[item.id]||0)>=1);
     const words=line.split(' '), missing=words.length<=3?words.length-1:words.length-2;
     const options=shuffle(decoy&&!parts.includes(decoy)?[...parts,decoy]:parts);
@@ -504,12 +563,12 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       save();
       const box=find('.cr-work');
       box.classList.add(ok?'cr-good':'cr-miss');
-      box.innerHTML=`<h2 tabindex="-1">${ok?item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP'+(event?' · +5 monedas':''):item.retry?'Practiquemos otra vez':advanced?'Revisa la respuesta · −5 monedas':'Vuelve a intentarlo · −5 monedas'}</h2>
+      box.innerHTML=`<h2 tabindex="-1">${ok?paid(t.route)?'¡Correcto!':item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP'+(event?' · +5 monedas':''):item.retry||paid(t.route)?'Practiquemos otra vez':advanced?'Revisa la respuesta · −5 monedas':'Vuelve a intentarlo · −5 monedas'}</h2>
        ${hard?`<p><b>${intentOK?'Interpretación correcta':'Revisa la interpretación'} · ${esc(card.intent)}</b></p>
        <p>${sentenceOK?'Respuesta correcta':'Revisa tu respuesta en inglés'}</p>`:''}
        <p class="cr-answer" lang="en">${esc(line)}</p><p>${esc(why)}</p>
        ${ok?'':advanced?'<p>Puedes repasar esta frase cuando termines el viaje.</p>':'<p>La frase volverá al final del viaje. Ya no se descontarán monedas por esta parada.</p>'}
-       <div class="cr-row">${action('model',icon('speaker')+'Oír respuesta')}${action('next',(finished?'Cobrar entrega':'Continuar')+icon('arrow'),'btn primary')}</div>`;
+       <div class="cr-row">${action('model',icon('speaker')+'Oír respuesta')}${action('next',(finished?'Ver resultado':'Continuar')+icon('arrow'),'btn primary')}</div>`;
       box.querySelector('h2').focus({preventScroll:true});
       box.scrollIntoView({block:'nearest'});
     };

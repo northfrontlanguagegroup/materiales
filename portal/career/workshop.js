@@ -1,3 +1,5 @@
+import {openPartsLab,masteredParts} from './parts.js?v=1';
+import {startConvoy} from './convoy.js?v=1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // First entries keep the saved model, paint, rim and accessory indices of the original garage.
 const palette=[
@@ -8,9 +10,9 @@ const palette=[
 const mix=base=>base.map(([name,,color])=>[name,0,color]);
 const accents=i=>mix([palette[i],...palette.filter((_,n)=>i!==n)]);
 const garageParts={
-  Modelo:[['Peterbilt 389',0],['Kenworth T680',195],['Kenworth W900L',270],['Kenworth K100',110],['Freightliner Cascadia',225],['Volvo VNL 860',290],['Kenworth T800',160],['International LoneStar',320]],
+  Modelo:[['Peterbilt 389',0],['Kenworth T680',95],['Kenworth W900L',135],['Kenworth K100',65],['Freightliner Cascadia',110],['Volvo VNL 860',145],['Kenworth T800',80],['International LoneStar',160]],
   Pintura:palette,Diseño:[['Liso',0],['Franjas',0],['Rayo',35],['Flamas',60],['Retro',40]],Acento:accents(2),
-  Rines:[['Acero',0],['Negros',95],['Dorados',130],['Cromo',70],['A juego',45]],
+  Rines:[['Acero',0],['Negros',30],['Dorados',40],['Cromo',35],['A juego',20]],
   Accesorios:[['De serie',0],['Faros',60],['Defensa',95],['Ambos',135]],
   Escapes:[['De serie',0],['Torres de cromo',50],['Negros',30]],
   Adorno:[['Ninguno',0],['Cuernos',45],['Estrella',15],['Bandera de México',0]],
@@ -46,19 +48,63 @@ function garageChoice(c,k){
 }
 const garagePaint=(c,k)=>garageParts[k][garageChoice(c,k)][2];
 const modelName=c=>garageParts.Modelo[garageChoice(c,'Modelo')][0];
-function openWorkshop({c,frame,find,action,icon,save}){
+// Each new item uses its own price. A cart only needs the highest tier in it.
+function workshopTier(key,i){
+  const price=garageParts[key][i][1];
+  return price>=100?3:price>=40?2:price>0?1:0;
+}
+function openWorkshop({c,frame,find,action,icon,save,requirements={},startParts,profile,freeDemo=false}){
   const keys=Object.keys(garageParts);
   const copy=()=>({company:c.company,unit:c.unit,parts:Object.fromEntries(keys.map(k=>[k,garageChoice(c,k)]))});
   let tab=0,key='Modelo',view='cab',draft=copy(),saved=false;
   const owns=(k,i)=>i===garageChoice(c,k)||Array.isArray(c.unlocked?.[k])&&c.unlocked[k].includes(i)||garageParts[k][i][1]===0;
-  const amount=()=>keys.reduce((sum,k)=>sum+(owns(k,draft.parts[k])?0:garageParts[k][draft.parts[k]][1]),0);
   const dirty=()=>keys.some(k=>draft.parts[k]!==garageChoice(c,k))||draft.company!==c.company||draft.unit!==c.unit;
   const tabBtn=(id,label,on,cls='')=>`<button data-cr="${id}" type="button" class="${cls}" aria-pressed="${on}">${label}</button>`;
+  const goals=[[0,0],[1,1],[1,2],[2,4]];
+  function check(tier){
+    const [exams,practice]=goals[tier];
+    const r=(typeof requirements==='function'?requirements():requirements)||{};
+    const count=n=>Number.isSafeInteger(n)&&n>0?n:0;
+    const parts=count(r.mastered),taken=count(r.exams);
+    return {exams,practice,parts,taken,locked:!freeDemo&&taken<exams&&parts<practice};
+  }
+  function invoice(){
+    const items=keys.filter(k=>!owns(k,draft.parts[k])).map(k=>{
+      const i=draft.parts[k],[name,price]=garageParts[k][i];
+      return {k,name,price,tier:workshopTier(k,i)};
+    });
+    const cost=items.reduce((sum,item)=>sum+item.price,0);
+    const tier=Math.max(0,...items.map(item=>item.tier));
+    return {items,cost,tier,...check(tier)};
+  }
+  function goalsHTML(bill){
+    if(!bill.tier||freeDemo)return '';
+    const {parts,practice,exams,taken,locked}=bill;
+    const line=(label,count,target)=>`<div class="wk-line ${count>=target?'wk-met':''}">
+      <span>${count>=target?icon('check'):''}${label}</span><b>${Math.min(count,target)} / ${target}</b></div>
+      <progress max="${target}" value="${Math.min(count,target)}" aria-label="${label}"></progress>`;
+    if(!locked)return `<div class="wk-earned">${icon('check')}Meta de inglés cumplida</div>`;
+    const examLabel=exams===1?'Examen ya entregado':'Exámenes de sesiones distintas';
+    return `<section class="wk-goal">
+      <strong>${icon('lock')}Para desbloquear tu selección</strong>
+      <b>Elige una sola meta</b>
+      ${line(practice===1?'Pieza dominada':'Piezas dominadas',parts,practice)}
+      ${line(examLabel,taken,exams)}
+      <small>Tu avance se conserva. Si eliges varias mejoras, basta con cumplir la meta de la más cara.</small>
+      ${startParts?action('wk-train',icon('search')+'Practicar piezas','btn solid full'):''}
+    </section>`;
+  }
   const controls=()=>{
-    const cost=amount(),changed=dirty();
-    const cart=keys.filter(k=>!owns(k,draft.parts[k])).map(k=>garageParts[k][draft.parts[k]]);
-    const summary=cost?`<small>${cart.map(([name,price])=>name+' · '+price).join('  /  ')}</small>`:'';
-    return `${summary}${action('undo','Deshacer','textbtn',!changed)}${action('equip',!changed?saved?'Guardado ✓':'Sin cambios':!cost?'Guardar cambios':cost>c.coins?'Faltan '+(cost-c.coins)+' monedas':'Comprar y equipar · '+cost,'btn primary',!changed||cost>c.coins)}`;
+    const bill=invoice(),{cost,items,locked}=bill,changed=dirty(),short=Math.max(0,cost-c.coins);
+    const cart=items.length?`<section class="wk-receipt"><div class="wk-line"><strong>Tu selección</strong><b>${cost} monedas</b></div>
+      ${items.map(({k,name,price,tier})=>`<div class="wk-item">
+        <span>${check(tier).locked?icon('lock'):''}${k} · ${name}</span><b>${price}</b>
+        <button type="button" data-cr="wk-remove-${k}" aria-label="Quitar ${name}" class="textbtn">Quitar</button>
+      </div>`).join('')}
+      <div class="wk-line ${short?'wk-short':'wk-met'}"><span>Saldo · ${c.coins}</span>
+        <b>${short?(short===1?'Falta 1 moneda':'Faltan '+short+' monedas'):'Después de comprar · '+(c.coins-cost)}</b></div></section>`:'';
+    const label=!changed?saved?'Guardado ✓':'Sin cambios':!cost?'Guardar cambios':locked?'Falta práctica':short?'Saldo insuficiente':'Comprar y equipar · '+cost;
+    return `${cart}${goalsHTML(bill)}<div class="wk-buttons">${action('undo','Deshacer','textbtn',!changed)}${action('equip',label,'btn primary',!changed||locked||!!short)}</div>`;
   };
   function display(){
     const [term,en,es]=terms[key];
@@ -68,7 +114,8 @@ function openWorkshop({c,frame,find,action,icon,save}){
       <p class="small">Se verá en tu unidad. Usa un nombre ficticio si compartes el navegador.</p></div>`:
       `<div class="wk-options ${garageParts[key][0][2]?'wk-paints':''}">${garageParts[key].map(([name,price,color],i)=>{
         const cost=owns(key,i)?i===garageChoice(c,key)?'En uso':'Disponible':price+' monedas';
-        return tabBtn('opt'+i,`${color?`<i style="background:${color}"></i>`:''}<span>${name}</span><small>${cost}</small>`,draft.parts[key]===i);
+        const locked=!owns(key,i)&&check(workshopTier(key,i)).locked;
+        return tabBtn('opt'+i,`${color?`<i style="background:${color}"></i>`:''}<span>${name}</span><small>${locked?icon('lock')+'<span class="ca-sr">Requiere práctica. </span>':''}${cost}</small>`,draft.parts[key]===i,locked?'wk-locked':'');
       }).join('')}</div>`;
     find('.wk-main').innerHTML=`<section class="wk-left">
       <div class="wk-studio">
@@ -103,7 +150,12 @@ function openWorkshop({c,frame,find,action,icon,save}){
   }
   function act(id){
     saved=false;
-    if(id.startsWith('tab')){
+    if(id==='wk-train'&&startParts)return startParts(show);
+    if(id.startsWith('wk-remove-')){
+      const k=id.slice('wk-remove-'.length);
+      if(!keys.includes(k))return;
+      draft.parts[k]=garageChoice(c,k);
+    }else if(id.startsWith('tab')){
       tab=+id.slice(3);view=categories[tab][1];key=categories[tab][2][0];
     }else if(id.startsWith('view'))view=id.slice(4);
     else if(id.startsWith('part')){
@@ -111,11 +163,15 @@ function openWorkshop({c,frame,find,action,icon,save}){
     }else if(id.startsWith('opt'))draft.parts[key]=+id.slice(3);
     else if(id==='undo')draft=copy();
     else if(id==='equip'){
-      const charge=amount();
-      if(charge>c.coins||!dirty())return;
+      // Recheck the whole order on commit. Previously equipped legacy parts
+      // are kept even if the older save had no corresponding unlock list.
+      const {cost:charge,locked}=invoice();
+      if(locked||charge>c.coins||!dirty())return;
       const unlocked={...c.unlocked};
       for(const k of keys){
-        if(!owns(k,draft.parts[k]))unlocked[k]=[...(Array.isArray(unlocked[k])?unlocked[k]:[]),draft.parts[k]];
+        const available=Array.isArray(unlocked[k])?unlocked[k]:[];
+        unlocked[k]=[...new Set([...available,garageChoice(c,k),draft.parts[k]])]
+          .filter(i=>Number.isInteger(i)&&garageParts[k][i]?.[1]>0);
       }
       Object.assign(c,{...draft,parts:{...draft.parts},unlocked,coins:c.coins-charge});
       save();saved=true;
@@ -123,8 +179,11 @@ function openWorkshop({c,frame,find,action,icon,save}){
     display();
     find(`[data-cr="${id}"]`)?.focus({preventScroll:true});
   }
-  frame(`<div class="cr-row"><h1>Mi taller</h1><span class="small">Prueba las piezas sin costo. Guarda antes de salir.</span></div><div class="wk-main"></div>`,true,act);
-  display();
+  function show(){
+    frame(`<div class="cr-row"><h1>Mi taller</h1><span class="small">${freeDemo?'Demo · Puedes probar las mejoras sin cumplir las metas de inglés.':'Prueba sin pagar. Toca una pieza con candado para ver su meta.'}</span></div><div class="wk-main"></div>`,true,act);
+    display();
+  }
+  show();
 }
 
 
@@ -523,135 +582,6 @@ function nfTrailerArt(c, defs, detached){
 }
 
 // The targets use the same 610 × 310 side view as the workshop. Skip hidden parts.
-function partsGame({frame,action,find,icon,esc,shuffle,c,groupKey,onReward,hub}){
-  const m=garageChoice(c,'Modelo'), aero=[1,4,5].includes(m), flat=m===3;
-  const [door,ax,sleeperX,sleeperY,stackX]=[
-    [183,108,339,106,272],[175,109,337,108,432],[190,101,350,122,278],[65,113,195,107,269],
-    [183,108,338,130,435],[168,111,340,103,433],[162,125,316,119,254],[183,107,344,80,283]
-  ][m];
-  const advanced=groupKey==='av';
-  const cards=[];
-  function part(x,y,en,es,hint,context,example,meaning){
-    cards.push({x,y,en,es,hint,context,example,meaning});
-  }
-  part(door-(aero?3:6),flat?117:m===5?139:aero?132:122,
-    'Side mirror','espejo lateral','Te permite ver lo que viene por un costado.',
-    'The glass that shows traffic behind you is cracked. Which part needs replacing?',
-    'My left side mirror is cracked.','Mi espejo lateral izquierdo está estrellado.');
-  part(door+45,120,'Driver’s side window','ventanilla del conductor','Es el vidrio que bajas para hablar con el oficial.',
-    'The glass next to you won’t roll down at the gate. Which part is stuck?',
-    'The driver’s side window won’t roll down.','La ventanilla del conductor no baja.');
-  part(door+34,176,'Driver’s door','puerta del conductor','La abres para entrar a la cabina.',
-    'The panel you open to get into the cab won’t latch. Which part are you reporting?',
-    'The driver’s door won’t close.','La puerta del conductor no cierra.');
-  part(sleeperX,sleeperY,'Sleeper window','ventana del camarote','Es el vidrio que está junto al área de descanso.',
-    'Rain is getting in through the glass by the bunk. Where is the leak?',
-    'The sleeper window is leaking.','Entra agua por la ventana del camarote.');
-  part(42,266,'Front bumper','defensa delantera','Es la pieza horizontal más baja al frente de la unidad.',
-    'The protective bar below the headlights has a dent. Which part is damaged?',
-    'There’s a dent in my front bumper.','Mi defensa delantera tiene una abolladura.');
-  part(flat?217:m===6?216:210,aero?255:247,'Cab step','escalón de la cabina','Ahí apoyas el pie para subir al tracto.',
-    'The metal foothold below the door feels loose. What would you call it?',
-    'The top cab step is loose.','El escalón superior de la cabina está flojo.');
-  part(499,215,'Fifth wheel','quinta rueda','Es la placa que conecta el tracto con la caja.',
-    'The mechanic is checking the plate that couples the tractor to the trailer. Which part is it?',
-    'The mechanic checked the fifth wheel.','El mecánico revisó la quinta rueda.');
-  part(ax,232,'Steer tire','llanta direccional','Busca el caucho de la rueda delantera que gira al dar vuelta.',
-    'You spotted uneven wear on the rubber at the steering axle. Which part is affected?',
-    'The left steer tire is wearing unevenly.','La llanta direccional izquierda se está desgastando de manera dispareja.');
-  part(539,243,'Wheel rim','rin','Es el aro de metal donde se monta la llanta.',
-    'The metal ring that holds the tire is bent. Which part should the shop inspect?',
-    'The rear wheel rim is bent.','El rin trasero está doblado.');
-  if(!aero)part(m===6?336:350,245,'Fuel tank','tanque de combustible','Es el depósito de diésel que se ve debajo del camarote.',
-    'You notice a leak from the cylinder that stores diesel. Which part is leaking?',
-    'There’s a leak in the fuel tank.','Hay una fuga en el tanque de combustible.');
-  if(!aero||garageChoice(c,'Escapes'))part(stackX,77,'Exhaust stack','tubo de escape','Es el tubo vertical que expulsa los gases del motor.',
-    'Smoke is coming from a vertical pipe beside the cab. What is that pipe called?',
-    'The exhaust stack is rattling.','El tubo de escape está traqueteando.');
-  if(garageChoice(c,'Accesorios')<2)part(ax-(m===6?66:aero?52:57),aero?211:215,
-    'Headlight','faro delantero','Es una luz principal que ilumina el camino.',
-    'One of the lights used to see the road at night is out. Which part are you reporting?',
-    'My left headlight is out.','Mi faro izquierdo no enciende.');
-  const total=4;
-  let deck,score,solved,finished;
-  const stats=()=>`<div class="ca-stats"><span>${solved} de ${total}</span>
-    <div aria-hidden="true">${deck.map((_,i)=>`<i class="${i<solved?'ca-hit':i===solved?'ca-now':''}"></i>`).join('')}</div>
-    <span>${score} al primer intento</span></div>`;
-  function render(html,act){
-    frame(`<section class="ca-game ca-parts">
-      <header class="ca-head"><div><span class="ca-kicker">Inglés de taller</span><h1>Localiza la pieza</h1></div>
-      ${action('ca-hub',icon('list')+'Juegos','textbtn')}</header>
-      ${stats()}${html}</section>`,true,(id,b)=>{
-        if(id==='ca-hub')return hub();
-        if(finished){if(id==='ca-again')begin();return}
-        act(id,b);
-      });
-  }
-  function diagram(card){
-    const {x,y}=card;
-    return `<div class="ca-diagram">${truckSVG(c,'cab')}
-      <svg viewBox="0 0 610 310" class="ca-arrow" aria-hidden="true">
-        <g transform="translate(${x} ${y})" fill="#ffdf45" stroke="#081827" stroke-width="4" stroke-linejoin="round">
-          <circle r="17" fill="none" stroke-width="10"/><circle r="17" fill="none" stroke="#ffdf45" stroke-width="5"/>
-          <path transform="rotate(${x<305?43:-43})" d="M-9-91H9V-60H25L0-26L-25-60H-9Z"/>
-        </g></svg></div>`;
-  }
-  function note(card){
-    return `<p><b lang="en">${esc(card.en)}</b> · ${esc(card.es)}</p>
-      <p lang="en">${esc(card.example)}</p><p>${esc(card.meaning)}</p>`;
-  }
-  function turn(){
-    const card=deck[solved], wrong=new Set();
-    // Keep a rim and its tire out of the same answer set at small screen sizes.
-    const wheelPart=item=>item.en==='Steer tire'||item.en==='Wheel rim';
-    const others=cards.filter(item=>item!==card&&!(wheelPart(card)&&wheelPart(item)));
-    const options=shuffle([card,...shuffle(others).slice(0,2)]);
-    let done=false;
-    render(`${diagram(card)}
-      <h2 class="ca-prompt" lang="en">${advanced?esc(card.context):'What part is the arrow pointing to?'}</h2>
-      <span class="ca-sr">${esc(card.hint)}</span>
-      <div class="ca-options">${options.map((item,i)=>action('ca-option'+i,`<b aria-hidden="true">${'ABC'[i]}</b><span lang="en">${esc(item.en)}</span>`,'ca-choice')).join('')}</div>
-      <div class="ca-response" role="status"></div>`,(id,b)=>{
-      if(done){if(id==='ca-next')turn();return}
-      if(!/^ca-option[0-2]$/.test(id))return;
-      const option=options[Number(id.slice(-1))];
-      if(wrong.has(option))return;
-      const response=find('.ca-response'), correct=option===card;
-      if(correct){
-        done=true;
-        if(!wrong.size)score++;
-        solved++;
-        if(solved===total)return finish(card);
-        find('.ca-stats').outerHTML=stats();
-        b.classList.add('ca-right');
-        find('.ca-options').querySelectorAll('button').forEach(el=>el.disabled=true);
-      }else{
-        wrong.add(option);
-        b.disabled=true;b.classList.add('ca-wrong');
-      }
-      response.innerHTML=correct?
-        `<div class="ca-note"><b>${wrong.size?'¡Corregido!':'¡Correcto!'}</b>${note(card)}${action('ca-next','Siguiente'+icon('arrow'),'btn primary')}</div>`:
-        `<div class="ca-note ca-retry" tabindex="-1"><b>Inténtalo otra vez</b><p><span lang="en">${esc(option.en)}</span> significa «${esc(option.es)}».</p><p>${esc(card.hint)}</p></div>`;
-      find(correct?'[data-cr="ca-next"]':'.ca-note').focus({preventScroll:true});
-      response.scrollIntoView({block:'nearest'});
-    });
-  }
-  function finish(last){
-    if(finished)return;
-    finished=true;
-    const reward=onReward('parts',score,total);
-    render(`<section class="ca-end"><h2>${score===total?'¡Ronda perfecta!':'¡Ronda completa!'}</h2>
-      <p>${score} de 4 al primer intento. ${score<total?'Ya corregiste el resto.':''}</p></section>
-      <div class="ca-prize">${esc(reward)}</div>
-      <div class="ca-controls">${action('ca-again','Jugar otra vez','btn primary')}${action('ca-hub','Ver juegos')}</div>
-      <div class="ca-review"><b>Último acierto</b>${note(last)}</div>`);
-  }
-  function begin(){
-    score=solved=0;finished=false;
-    deck=shuffle(cards).slice(0,total);
-    turn();
-  }
-  begin();
-}
-
-export {truckSVG,openWorkshop,modelName,partsGame};
+function partsGame(ctx){openPartsLab({...ctx,garageChoice,garagePaint,truckSVG})}
+function openConvoy(ctx){startConvoy({...ctx,garageParts,garageChoice,modelName,truckSVG})}
+export {truckSVG,openWorkshop,modelName,partsGame,masteredParts,openConvoy};
