@@ -1,0 +1,5 @@
+# Muse owns index.html. aula.html is the only page that renders the root URL.
+exclude:
+  - index.html
+  - materiales-northfront.html
+  - MAINTENANCE.md
