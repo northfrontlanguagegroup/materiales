@@ -301,6 +301,44 @@ const Vault = (() => {
     write(index+'.recovery',encode(new Uint8Array(wrapped)));
     return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join('-');
   }
+  const bindingId=()=>Array.from(random(16),b=>b.toString(16).padStart(2,'0')).join('');
+  const mailFormat=s=>typeof s==='string'&&/^[0-9a-f]{32}$/.test(s);
+  async function sealMail(candidate,binding,secret){
+    const wrapped=await webCrypto().wrapKey('raw',candidate,secret,'AES-KW');
+    return {binding,wrapped:encode(new Uint8Array(wrapped))};
+  }
+  async function mailKey(hex){
+    if(!mailFormat(hex))throw new Error('Respuesta de correo inválida. Solicita otro código.');
+    return webCrypto().importKey('raw',Uint8Array.from(hex.match(/../g),n=>parseInt(n,16)),'AES-KW',false,['unwrapKey','wrapKey']);
+  }
+  async function mailBinding(groupId,alias){
+    const index=await indexFor(groupId,alias);
+    const id=JSON.parse(read(index)||'{}')?.mail?.binding;
+    if(!mailFormat(id))throw new Error('No se encontró un correo verificado para ese alias en este grupo y navegador. Revisa el alias o usa tu código de recuperación.');
+    return id;
+  }
+  async function resetByEmail(groupId,alias,email,binding,hex,pass,active){
+    const index=await indexFor(groupId,alias),raw=read(index);
+    const packet=JSON.parse(raw||'{}');
+    if(!mailFormat(binding)||packet?.mail?.binding!==binding)throw conflict();
+    const secret=await mailKey(hex);
+    let data;
+    try{
+      const old=await webCrypto().unwrapKey('raw',decode(packet.mail.wrapped),secret,'AES-KW','AES-GCM',false,['decrypt']);
+      data=await readPacket(old,packet,index);
+      if(data.recoveryEmail!==email)throw new Error();
+    }catch{throw new Error('Ese correo no está vinculado a este perfil. Revisa tu alias y correo.')}
+    const salt=random(24);
+    const fresh=await derive(pass,salt,true);
+    const mail=await sealMail(fresh,binding,secret);
+    const key=await webCrypto().unwrapKey('raw',decode(mail.wrapped),secret,'AES-KW','AES-GCM',false,['encrypt','decrypt']);
+    if(!active()||read(index)!==raw)throw conflict();
+    const account=profile(index,key,salt,raw,data,mail);
+    await account.save(data);
+    globalThis.localStorage.removeItem(index+'.recovery');
+    forget();
+    return account;
+  }
   async function recover(groupId,alias,code,pass,isActive){
     const index=await indexFor(groupId,alias);
     const clean=code.replace(/[\s-]/g,'');
@@ -317,17 +355,18 @@ const Vault = (() => {
     }catch{throw invalid()}
     const salt=random(24),key=await derive(pass,salt);
     if(!isActive()||read(index+'.recovery')!==wrap)throw conflict();
-    const account=profile(index,key,salt,raw,data);
+    delete data.recoveryEmail;
+    const account=profile(index,key,salt,raw,data,null);
     await account.save(data);
     // The old code can no longer open the new ciphertext even if cleanup fails.
     if(read(index+'.recovery')===wrap)globalThis.localStorage.removeItem(index+'.recovery');
     forget();
     return account;
   }
-  function profile(index, key, salt, previous, data) {
+  function profile(index, key, salt, previous, data, mail=previous?JSON.parse(previous).mail:null) {
     let queue = Promise.resolve();
     const name = data.name;
-    async function save(progress) {
+    async function save(progress, nextMail=mail) {
       // Tomar la instantánea ahora evita mezclar clics rápidos mientras se cifra el avance anterior.
       let bytes;
       try { bytes = utf8(JSON.stringify({ ...progress, name })); }
@@ -338,14 +377,36 @@ const Vault = (() => {
         try {
           encrypted = await webCrypto().encrypt({ name: 'AES-GCM', iv, additionalData: utf8(index) }, key, bytes);
         } catch { throw new Error('No se pudo cifrar el avance. Mantén la página abierta y vuelve a intentarlo.'); }
-        const next = JSON.stringify({ salt: encode(salt), iv: encode(iv), data: encode(new Uint8Array(encrypted)) });
+        const next = JSON.stringify({ salt: encode(salt), iv: encode(iv), data: encode(new Uint8Array(encrypted)), ...(nextMail?{mail:nextMail}:{}) });
         await commit(index, previous, next);
-        previous = next;
+        previous = next;mail=nextMail;
       });
       queue = task.catch(() => {});
       return task;
     }
-    return {data,save,remember:(group,active)=>remember(group,index,key,active),
+    async function authorizeMail(pass){
+      await queue;
+      const raw=read(index);
+      if(previous!==raw)throw conflict();
+      const candidate=await derive(pass,salt,true);
+      try{await readPacket(candidate,JSON.parse(raw),index)}
+      catch{throw new Error('Revisa tu contraseña personal.')}
+      return async function link(email,binding,hex,active){
+        const mail=await sealMail(candidate,binding,await mailKey(hex));
+        if(!active()||read(index)!==previous)throw conflict();
+        await save({...data,recoveryEmail:email},mail);
+        data.recoveryEmail=email;
+      };
+    }
+    async function disconnectMail(pass,active){
+      await authorizeMail(pass);
+      if(!active())throw conflict();
+      const clean={...data};
+      delete clean.recoveryEmail;
+      await save(clean,null);
+      delete data.recoveryEmail;
+    }
+    return {data,save,authorizeMail,disconnectMail,remember:(group,active)=>remember(group,index,key,active),
       recovery:(pass,active)=>createRecovery(index,pass,active)};
   }
   async function open(groupId, alias, pass, create, fresh) {
@@ -382,7 +443,7 @@ const Vault = (() => {
     catch { throw new Error('No se pudo abrir el perfil. Revisa tu contraseña personal.'); }
     return profile(index, key, salt, previous, data);
   }
-  return {open,resume,consent,forget,recover};
+  return {open,resume,consent,forget,recover,bindingId,mailBinding,resetByEmail};
 })();
 
 // Capa independiente del HTML que Muse exporta. Si el formato cambia,
@@ -997,6 +1058,7 @@ function recoveryForm(reset){
       `<p class="sub">Confirma tu contraseña para crear un código de un solo uso. Funciona en este navegador mientras conserves los datos de tu perfil. Si generas otro, el anterior deja de funcionar.</p>`}
     <div><label for="personal">${reset?'Nueva contraseña':'Contraseña actual'}</label><input id="personal" type="password" autocomplete="${reset?'new':'current'}-password" required minlength="8" maxlength="128"></div>
     ${reset?'<div><label for="again">Repite la contraseña nueva</label><input type="password" autocomplete="new-password" id="again" minlength="8" maxlength="128" required></div>':''}
+    ${reset&&mailAvailable?'<p class="tiny muted">Al usar el código local deberás volver a vincular tu correo.</p>':''}
     ${showPersonal(reset)}<div class="error" role="alert"></div><button class="btn primary" type="submit">${reset?'Guardar contraseña nueva':'Generar mi código'}</button>
     ${btn('profile','Volver a Mi perfil','textbtn')}</form>`);
 }
@@ -2596,6 +2658,128 @@ function bookView(){
   <div class="actions">${btn('read',icon('book')+'Leer aquí','btn primary')}${external(drive(book),'Abrir en Drive '+icon('open'))}${external('https://drive.google.com/uc?export=download&id='+book,icon('down')+'Descargar')}</div><div id="reader" hidden></div></div>`:'');
 }
 
+const mailEndpoint='';
+const mailAvailable=/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]{16,180}\/exec$/.test(mailEndpoint);
+const mailInput=(optional=false)=>`<div><label for="mailAddress">Correo de recuperación${optional?' (opcional)':''}</label>
+  <input type="email" id="mailAddress" autocomplete="email" inputmode="email" autocapitalize="none" spellcheck="false" maxlength="254" placeholder="nombre@correo.com" ${optional?'':'required'}>
+  ${optional?'<p class="tiny muted">Al guardar, te enviaremos un código para verificarlo. El perfil seguirá en este navegador.</p>':''}</div>`;
+const mailInfo=()=>!mailAvailable?'':`<section class="nf-mail">
+  ${state.recoveryEmail?`<strong>✓ Correo verificado</strong><p>${esc(state.recoveryEmail)}</p>`:'<strong>Recuperación por correo</strong><p class="small">Confirma tu correo para poder cambiar tu contraseña si la olvidas.</p>'}
+  ${btn('mailLink',state.recoveryEmail?'Cambiar correo':'Vincular mi correo','btn outline full')}
+  ${state.recoveryEmail?btn('mailUnlink','Desvincular correo','textbtn'):''}</section>`;
+async function mailRequest(packet){
+  if(!mailAvailable)throw new Error('El servicio de correo aún no está activo.');
+  const problem='No se pudo confirmar el envío. Revisa tu conexión y vuelve a intentarlo.';
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+  let result;
+  try{
+    const res=await fetch(mailEndpoint,{method:'POST',credentials:'omit',redirect:'follow',referrerPolicy:'no-referrer',
+      headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(packet),signal:controller.signal});
+    if(!res.ok)throw new Error();
+    result=await res.json();
+  }catch{throw new Error(packet.action==='send'?problem:'No se pudo verificar el código. Revisa tu conexión y solicita otro si es necesario.')}
+  finally{clearTimeout(timer)}
+  if(result?.ok!==true){
+    const causes={wait:'Espera un minuto antes de solicitar otro código.',limit:'Se alcanzó el límite de intentos o envíos. Intenta más tarde.',
+      expired:'El código venció o ya se usó. Pide uno nuevo.',invalid:packet.action==='send'?'Revisa la dirección de correo.':'El código no coincide. Revisa los seis dígitos.'};
+    throw new Error(causes[result?.error]||problem);
+  }
+  return result;
+}
+function mailStart(purpose,address=''){
+  if(!mailAvailable)return;
+  const reset=purpose==='recover',remove=purpose==='unlink';
+  const owner=profile,seq=epoch;
+  if(reset?!!owner:!owner)return;
+  modalBox(reset?'Recuperar por correo':remove?'Desvincular correo':'Vincular mi correo',`<form id="mailForm" class="stack">
+    <p class="sub">${reset?'Escribe el alias y el correo que verificaste en este grupo y navegador.':remove?'Se quitará el acceso de recuperación por correo. Tu contraseña y tu avance se conservan.':'Te enviaremos un código de seis dígitos para confirmar que el correo es tuyo.'}</p>
+    ${reset?'<div><label for="alias">Tu alias</label><input id="alias" autocomplete="username" minlength="2" maxlength="28" required></div>':''}
+    ${remove?'':mailInput()}
+    ${reset?'':`<div><label for="personal">Confirma tu contraseña personal</label><input type="password" id="personal" autocomplete="current-password" required minlength="8" maxlength="128"></div>${showPersonal()}`}
+    ${remove?'':'<p class="tiny muted">NorthFront usa Google para enviar este mensaje. El perfil y las calificaciones permanecen en este navegador.</p>'}
+    <div class="error" role="alert"></div><button type="submit" class="btn primary">${remove?'Quitar correo':'Enviar código'}</button>
+    ${btn('profile','Volver a Mi perfil','textbtn')}</form>`);
+  const form=$('#mailForm');
+  if(address&&!remove)$('#mailAddress').value=address;
+  const active=()=>form.isConnected&&modal.open&&epoch===seq&&owner===profile;
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    const submit=form.querySelector('[type=submit]'),error=form.querySelector('.error');
+    if(submit.disabled)return;
+    submit.disabled=true;error.textContent='';
+    try{
+      if(owner&&(pending||saveError))throw new Error('Espera a que se guarde tu avance antes de continuar.');
+      if(remove){
+        await owner.disconnectMail($('#personal').value,active);
+        if(active()){profileView();toast('Correo desvinculado.')}
+        return;
+      }
+      const email=$('#mailAddress').value.trim().toLowerCase(),alias=reset?$('#alias').value:'';
+      const link=reset?null:await owner.authorizeMail($('#personal').value);
+      const binding=reset?await Vault.mailBinding(group.id,alias):Vault.bindingId();
+      if(active())await mailVerify({purpose,binding,email},link,alias);
+    }catch(err){if(active())error.textContent=err.message}
+    finally{submit.disabled=false}
+  };
+}
+async function mailVerify(details,link,alias=''){
+  const owner=profile,seq=epoch,reset=details.purpose==='recover';
+  modalBox(reset?'Recuperar mi perfil':'Verificar correo',`<form id="mailVerify" class="stack">
+    <p>Correo de recuperación<br><strong class="nf-address">${esc(details.email)}</strong></p>
+    <div class="nf-mail" role="status" id="mailStatus"></div>
+    <div><label for="mailCode">Código de seis dígitos</label><input id="mailCode" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required autocomplete="one-time-code" placeholder="000000"></div>
+    ${reset?`<div><label for="personal">Nueva contraseña personal</label><input id="personal" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>
+      <div><label for="again">Repite la contraseña</label><input id="again" type="password" autocomplete="new-password" minlength="8" maxlength="128" required></div>${showPersonal(true)}`:''}
+    <div class="error" role="alert"></div>
+    <button class="btn primary" type="submit" disabled>${reset?'Guardar contraseña nueva':'Verificar mi correo'}</button>
+    <button type="button" id="sendAgain" class="btn outline">Reenviar código</button>
+    ${btn('profile','Volver a Mi perfil','textbtn')}</form>`);
+  const form=$('#mailVerify'),status=$('#mailStatus'),again=$('#sendAgain'),field=$('#mailCode');
+  const submit=form.querySelector('[type=submit]'),error=form.querySelector('.error');
+  const active=()=>seq===epoch&&owner===profile&&form.isConnected&&modal.open;
+  let accepted=false;
+  async function send(){
+    if(again.disabled)return;
+    submit.disabled=again.disabled=true;error.textContent='';status.textContent='Solicitando el envío…';
+    try{
+      await mailRequest({...details,action:'send'});
+      if(!active())return;
+      accepted=true;field.value='';
+      status.textContent='Código enviado. Vence en 10 minutos. Si no lo ves, revisa el correo no deseado.';
+      field.focus();
+    }catch(err){
+      status.textContent=accepted?'Usa el último código que recibiste.':'Correo pendiente de verificación.';
+      error.textContent=err.message;
+    }finally{again.disabled=false;submit.disabled=!accepted}
+  }
+  again.onclick=send;
+  form.onsubmit=async e=>{
+    e.preventDefault();
+    if(submit.disabled||!accepted)return;
+    submit.disabled=again.disabled=true;error.textContent='';
+    try{
+      const pass=reset?$('#personal').value:'';
+      if(reset&&(!pass.trim()||[...pass].length<8||[...pass].length>128))throw new Error('Usa de 8 a 128 caracteres.');
+      if(reset&&pass!==$('#again').value)throw new Error('Las contraseñas personales no coinciden.');
+      if(reset&&groups.some(g=>g.clave===pass.trim()))throw new Error('Usa una contraseña personal distinta a la del grupo.');
+      if(owner&&(pending||saveError))throw new Error('Espera a que termine el guardado.');
+      const verified=await mailRequest({...details,action:'verify',code:field.value});
+      if(!active())return;
+      const {email,binding}=details;
+      if(reset){
+        const account=await Vault.resetByEmail(group.id,alias,email,binding,verified.key,pass,active);
+        if(!active())return;
+        profile=account;state=account.data;run=summary=null;saveError='';modal.close();
+        home();watchUpdates();toast('Contraseña actualizada. Genera otro código local si lo necesitas.');
+      }else{
+        await link(email,binding,verified.key,active);
+        if(active()){profileView();toast('Correo verificado y vinculado a tu perfil.')}
+      }
+    }catch(err){if(active())error.textContent=err.message}
+    finally{submit.disabled=again.disabled=false}
+  };
+  await send();
+}
 function profileView(create=false){
   if(profile){
     const count=group.sessions.filter(s=>state.results[s.id]).length;
@@ -2603,6 +2787,7 @@ function profileView(create=false){
     modalBox('Mi perfil',`<div class="stack"><div><h3>${esc(state.name)}</h3><p class="sub">${esc(group.nombre)} · ${esc(group.nivel)}</p></div>
      <div class="stats"><div><strong>${done}</strong>Estudiadas</div><div><strong>${state.stars.length}</strong>Guardadas</div><div><strong>${count}</strong>Exámenes</div></div>
      ${progress(done,group.sessions.length)}
+     ${mailInfo()}
      <div class="checklist">${group.sessions.filter(s=>state.results[s.id]||state.drafts[s.id]).map(s=>btn('result',`Sesión ${s.n}<span>${state.drafts[s.id]?'Continuar':state.results[s.id].best+'/100'} →</span>`,'',s.n)).join('')}</div>
      <p class="sub">${saveError?esc(saveError):pending?'Guardando los cambios…':'El avance se conserva en este navegador. Si borras sus datos, pierdes el perfil.'}</p>
      ${rememberBox()}
@@ -2617,11 +2802,13 @@ function profileView(create=false){
     <div class="chooser">${btn('auth','Entrar',create?'':'active','access',`aria-pressed="${!create}"`)}${btn('auth','Crear perfil',create?'active':'','create',`aria-pressed="${create}"`)}</div>
     <form id="profileForm" class="stack" data-new="${create}">
      <div><label for="alias">Tu alias</label><input id="alias" placeholder="Nombre o apodo" autocomplete="username" minlength="2" maxlength="28" required></div>
+     ${create&&mailAvailable?mailInput(true):''}
      <div><label for="personal">Contraseña personal</label><input id="personal" placeholder="Mínimo 8 caracteres" type="password" autocomplete="${create?'new':'current'}-password" minlength="8" maxlength="128" required></div>
      ${create?'<div><label for="again">Repite la contraseña</label><input id="again" type="password" autocomplete="new-password" required></div><p class="tiny muted">Elige una contraseña distinta a la del grupo.</p>':''}
      ${showPersonal(create)}${rememberBox()}
      <div class="error" role="alert"></div><button class="btn primary" type="submit">${create?'Guardar mi perfil':'Entrar a mi perfil'}</button>
     </form>
+    ${!create&&mailAvailable?btn('mailRecover','Olvidé mi contraseña · Recuperar por correo','btn outline full'):''}
     ${create?'':btn('recover','Tengo un código de recuperación','textbtn')}
     <p class="tiny muted">Puedes ver clases y practicar como invitado.</p></div>`);
 }
@@ -2838,7 +3025,9 @@ document.addEventListener('submit',async e=>{
       const create=form.dataset.new==='true',pass=$('#personal').value;
       if(create&&groups.some(g=>g.clave===pass.trim()))throw new Error('Elige una contraseña personal diferente a la de acceso del grupo.');
       if(create&&pass!==$('#again').value)throw new Error('Las contraseñas personales no coinciden.');
+      const email=create&&mailAvailable?$('#mailAddress').value.trim().toLowerCase():'';
       const initial={...state,results:{},drafts:{}};delete initial.career;
+      delete initial.recoveryEmail;
       const p=await Vault.open(group.id,$('#alias').value,pass,create,create?initial:blank());
       if(epoch!==token||!form.isConnected||!modal.open)return;
       const active=()=>epoch===token&&form.isConnected&&modal.open;
@@ -2851,6 +3040,16 @@ document.addEventListener('submit',async e=>{
         state.recent=current.id;rememberPlace();
       }
       if(current)detail();else home();
+      if(email){
+        const activeProfile=profile;
+        try{
+          const link=await p.authorizeMail(pass);
+          if(activeProfile===profile&&epoch===token&&!modal.open)await mailVerify({purpose:'link',email,binding:Vault.bindingId()},link);
+        }catch{
+          if(activeProfile===profile)toast('Perfil creado. Para vincular tu correo, abre Mi perfil.');
+        }
+        return;
+      }
       toast(!ok?'Perfil abierto. El navegador no permitió guardar la sesión.':create?'Perfil creado. En Mi perfil puedes generar tu código de recuperación.':'Perfil abierto en este navegador.');
     }
   }catch(e){error.textContent=e.message}
@@ -2870,6 +3069,9 @@ document.addEventListener('click',async e=>{
     case 'labExit':exitLab();break;
     case 'remedial':remediation();break;
     case 'seenUpdates':if(profile){state.publications=releases();record();home(true)}break;
+    case 'mailLink':mailStart('link');break;
+    case 'mailUnlink':mailStart('unlink');break;
+    case 'mailRecover':mailStart('recover');break;
     case 'getRecovery':if(profile)recoveryForm(false);break;
     case 'recover':if(!profile)recoveryForm(true);break;
     case 'copyCode':{

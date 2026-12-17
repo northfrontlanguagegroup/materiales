@@ -851,3 +851,11 @@ svg.nfRig{display:block;width:100%!important;height:auto!important;max-width:100
  #profileForm input:not([type=checkbox]){min-height:45px;padding:9px 12px}
  #profileForm .nf-device{padding:6px 10px 10px}
 }
+
+.nf-mail{display:grid;gap:9px;border:1px solid var(--line);border-radius:14px;background:var(--fog);padding:14px;overflow-wrap:anywhere}
+.nf-mail>strong{color:var(--green)}
+.nf-address{overflow-wrap:anywhere}
+#mailVerify,#mailForm{gap:12px;min-width:0}
+#mailCode{letter-spacing:.24em;font-size:1.4rem;font-variant-numeric:tabular-nums;text-align:center}
+#mailForm .error:empty,#mailVerify .error:empty{display:none}
+#mailAddress+p{margin-top:5px}
