@@ -825,3 +825,10 @@ svg.nfRig{display:block;width:100%!important;height:auto!important;max-width:100
 .adv-entry small{display:block;font-size:.85rem;font-weight:400;color:#d0efed;margin-top:5px;line-height:1.4}
 .adv-globe{display:grid;place-items:center;width:43px;height:43px;border-radius:14px;color:#122d42;flex:none;background:#ffcc65}
 @media(max-width:520px){.adv-entry{padding:13px;gap:10px;font-size:.95rem}.adv-entry small{font-size:.76rem}}
+
+/* Exam submission and session study are independent achievements. */
+.row .nf-exam-link{flex-wrap:wrap;row-gap:6px}
+.row .nf-exam-done{display:inline-flex;align-items:center;gap:5px;font-weight:700;line-height:1.3}
+.row .nf-exam-done svg{width:16px;height:16px;flex:none}
+.row .nf-exam-link .nf-exam-done{margin-right:5px}
+@media(max-width:365px){.row .nf-exam-link{gap:5px}.row .nf-exam-link .nf-exam-done{margin-right:0}.row .nf-exam-link>svg{display:none}}

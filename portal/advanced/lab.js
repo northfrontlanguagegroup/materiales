@@ -370,7 +370,11 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
   }
   function wireInput(){
     const input=el('#ax-input');
-    input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)el('[data-ax="check"]')?.click()};
+    input.onkeydown=e=>{
+      if(e.key!=='Enter'||e.isComposing)return;
+      e.preventDefault();
+      if(!e.repeat)el('[data-ax="check"]')?.click();
+    };
     input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});
   }
   function arrival(){

@@ -60,3 +60,9 @@ Las ilustraciones son interpretaciones originales para practicar vocabulario. Se
 ### Repaso de las sesiones 1 a 44
 
 La pestaña Mis 44 sesiones usa un segundo conjunto de 48 casos originales escritos a partir del temario. Los casos 1–22 corresponden a las sesiones históricas del Grupo 1, 23–44 a las de Avanzado y 45–48 integran temas. El selector permite practicar cualquiera de ellos sin modificar los resultados de los recorridos. Inglés en ruta conserva sus 48 casos de operación y su propio progreso. Al añadir clases, mantener estables las posiciones de los cuatro bancos (normal y reto por recorrido).
+
+## Exámenes entregados
+
+En el índice de Sesiones y Exámenes, `portal/exam-status.js` añade la palomita cuando la fila ya muestra la calificación del alumno, incluido 0/100. El estado de sesión estudiada es independiente. Las prácticas y los borradores sin entregar no generan esa marca. Si se inicia otro intento, la entrega anterior se conserva y el texto del borrador aclara que es nuevo.
+
+El indicador utiliza únicamente la calificación visible en `.num`. No consulta el almacenamiento de invitados ni escribe en el perfil. Si cambia el formato de las filas en `rows()`, revisar el indicador y ejecutar `node tests/exam-status.test.mjs`. El script se carga con la revisión del aula mediante `aula.html`.

@@ -90,7 +90,11 @@ try{
       hit('write');
       check(!!input(),'Missing optional writing field');
       input().value=correct?row[6]:'unrelated words';
-      hit('check');
+      if(correct){
+        const enter=new KeyboardEvent('keydown',{key:'Enter',cancelable:true,bubbles:true});
+        input().dispatchEvent(enter);
+        check(enter.defaultPrevented,'Enter may activate Continue and skip the explanation');
+      }else hit('check');
       check(!!find('next')&&!find('next').disabled,'Writing blocked progression');
       check(!!lab.querySelector('.ax-note.ax-miss')===!correct,'Wrong writing feedback');
       check(JSON.stringify(round(kind))===snapshot,'Writing changed the score or progress');
