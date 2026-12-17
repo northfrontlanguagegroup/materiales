@@ -177,13 +177,13 @@ const Vault = (() => {
     if (!api) throw new Error('Este navegador no permite el cifrado. Abre el archivo en un navegador actualizado o usa la página con HTTPS.');
     return api;
   }
-  async function derive(pass, salt) {
+  async function derive(pass, salt, exportForRecovery=false) {
     const api = webCrypto();
     try {
       const base = await api.importKey('raw', utf8(pass), 'PBKDF2', false, ['deriveKey']);
       return await api.deriveKey(
         { name: 'PBKDF2', salt, iterations: rounds, hash: 'SHA-256' },
-        base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']
+        base, { name: 'AES-GCM', length: 256 }, exportForRecovery, ['encrypt', 'decrypt']
       );
     } catch {
       throw new Error('No se pudo iniciar el cifrado en este navegador. Abre la página en Chrome, Safari o Firefox actualizado.');
@@ -226,6 +226,104 @@ const Vault = (() => {
     }
     if (pendingError) throw pendingError;
   }
+  // The optional 30-day device entry stores the non-exportable Web Crypto
+  // key with structured clone. A separate consent marker makes logout effective
+  // synchronously, even while IndexedDB is unavailable or still being cleared.
+  const mark='nf.device.1';
+  const consent=()=>{try{return read(mark)}catch{return null}};
+  async function device(operation,token,value){
+    const db=await new Promise((resolve,reject)=>{
+      const request=indexedDB.open('northfront-local-v1',1);
+      request.onupgradeneeded=()=>request.result.createObjectStore('device');
+      request.onerror=request.onblocked=()=>reject(new Error('Acceso local no disponible.'));
+      request.onsuccess=()=>resolve(request.result);
+    });
+    try{
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction('device',operation==='get'?'readonly':'readwrite');
+        const store=tx.objectStore('device');
+        let request;
+        if(operation==='put'){store.clear();request=store.put(value,token)}
+        else request=store[operation](token);
+        tx.oncomplete=()=>resolve(request.result);
+        tx.onabort=tx.onerror=()=>reject(tx.error||new Error('Almacenamiento no disponible.'));
+      });
+    }finally{db.close()}
+  }
+  function forget(token=consent()){
+    if(!token)return;
+    if(consent()===token)globalThis.localStorage.removeItem(mark);
+    device('delete',token).catch(()=>{});
+  }
+  function recordBinding(group,index){
+    return utf8(JSON.stringify(['northfront-v1',group.id,group.clave,index]));
+  }
+  async function remember(group,index,key,isActive){
+    const token=encode(random(24)),expires=Date.now()+30*86400000;
+    const iv=random(12);
+    const proof=await webCrypto().encrypt({name:'AES-GCM',iv,additionalData:recordBinding(group,index)},key,utf8(token));
+    if(!isActive())return null;
+    await device('put',token,{group:group.id,index,key,iv,proof,expires});
+    try{
+      if(!isActive())return null;
+      write(mark,token);
+      return token;
+    }finally{if(consent()!==token)forget(token)}
+  }
+  async function resume(groups,token){
+    const row=await device('get',token);
+    const g=groups.find(g=>g.id===row?.group);
+    if(!g||!Number.isSafeInteger(row.expires)||row.expires<=Date.now()||row.key?.extractable!==false||
+        !/^nf-v2:[A-Za-z0-9+/]{43}=$/.test(row.index))throw new Error();
+    const binding=await webCrypto().decrypt({name:'AES-GCM',iv:row.iv,additionalData:recordBinding(g,row.index)},row.key,row.proof);
+    if(new TextDecoder().decode(binding)!==token)throw new Error();
+    const raw=read(row.index),packet=JSON.parse(raw);
+    const data=await readPacket(row.key,packet,row.index);
+    if(consent()!==token||read(row.index)!==raw)throw conflict();
+    return {group:g,account:profile(row.index,row.key,decode(packet.salt),raw,data)};
+  }
+  async function indexFor(groupId,alias){
+    const name=String(alias??'').normalize('NFC').trim().replace(/ +/g,' ');
+    if(!/^[\p{L}\p{N} _-]{2,28}$/u.test(name))throw new Error('Revisa el alias de tu perfil.');
+    const identity=JSON.stringify([groupId,name.toLowerCase()]);
+    return 'nf-v2:'+encode(new Uint8Array(await webCrypto().digest('SHA-256',utf8(identity))));
+  }
+  // This optional recovery copy contains only a wrapped key. To create or
+  // replace it, confirm the current password, even on a remembered device.
+  async function createRecovery(index,pass,isActive){
+    const raw=read(index),packet=JSON.parse(raw);
+    const candidate=await derive(pass,decode(packet.salt),true);
+    try{await readPacket(candidate,packet,index)}catch{throw new Error('Revisa tu contraseña actual.')}
+    const bytes=random(16);
+    const seal=await webCrypto().importKey('raw',bytes,'AES-KW',false,['wrapKey']);
+    const wrapped=await webCrypto().wrapKey('raw',candidate,seal,'AES-KW');
+    if(!isActive()||read(index)!==raw)throw conflict();
+    write(index+'.recovery',encode(new Uint8Array(wrapped)));
+    return Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('').toUpperCase().match(/.{4}/g).join('-');
+  }
+  async function recover(groupId,alias,code,pass,isActive){
+    const index=await indexFor(groupId,alias);
+    const clean=code.replace(/[\s-]/g,'');
+    const raw=read(index),wrap=read(index+'.recovery');
+    const invalid=()=>new Error('Revisa el alias y el código. Usa el navegador y el grupo donde creaste el perfil.');
+    if(!/^[0-9a-f]{32}$/i.test(clean)||!raw||!wrap)throw invalid();
+    if(!pass.trim()||[...pass].length<8||[...pass].length>128)throw new Error('Usa de 8 a 128 caracteres.');
+    const bytes=Uint8Array.from(clean.match(/../g),n=>parseInt(n,16));
+    let data;
+    try{
+      const seal=await webCrypto().importKey('raw',bytes,'AES-KW',false,['unwrapKey']);
+      const oldKey=await webCrypto().unwrapKey('raw',decode(wrap),seal,'AES-KW','AES-GCM',false,['decrypt']);
+      data=await readPacket(oldKey,JSON.parse(raw),index);
+    }catch{throw invalid()}
+    const salt=random(24),key=await derive(pass,salt);
+    if(!isActive()||read(index+'.recovery')!==wrap)throw conflict();
+    const account=profile(index,key,salt,raw,data);
+    await account.save(data);
+    // The old code can no longer open the new ciphertext even if cleanup fails.
+    if(read(index+'.recovery')===wrap)globalThis.localStorage.removeItem(index+'.recovery');
+    forget();
+    return account;
+  }
   function profile(index, key, salt, previous, data) {
     let queue = Promise.resolve();
     const name = data.name;
@@ -247,7 +345,8 @@ const Vault = (() => {
       queue = task.catch(() => {});
       return task;
     }
-    return { data, save };
+    return {data,save,remember:(group,active)=>remember(group,index,key,active),
+      recovery:(pass,active)=>createRecovery(index,pass,active)};
   }
   async function open(groupId, alias, pass, create, fresh) {
     const api = webCrypto();
@@ -258,9 +357,8 @@ const Vault = (() => {
     if (typeof pass !== 'string' || !pass.trim() || [...pass].length < 8 || [...pass].length > 128) {
       throw new Error('Tu contraseña personal debe tener de 8 a 128 caracteres.');
     }
-    const identity = JSON.stringify([groupId, name.toLowerCase()]);
     let index;
-    try { index = 'nf-v2:' + encode(new Uint8Array(await api.digest('SHA-256', utf8(identity)))); }
+    try { index=await indexFor(groupId,name); }
     catch { throw new Error('El navegador bloqueó el cifrado del perfil.'); }
     const previous = read(index);
     if (create) {
@@ -284,7 +382,7 @@ const Vault = (() => {
     catch { throw new Error('No se pudo abrir el perfil. Revisa tu contraseña personal.'); }
     return profile(index, key, salt, previous, data);
   }
-  return { open };
+  return {open,resume,consent,forget,recover};
 })();
 
 // Capa independiente del HTML que Muse exporta. Si el formato cambia,
@@ -848,7 +946,86 @@ function modalBox(title,content){
   if(!modal.open)modal.showModal();
 }
 modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()});
+let activeDevice=null;
+function guardPage(){
+  // Use a single navigation entry. Do not add history for every answer.
+  try{if(!history.state?.nfInside)history.pushState({nfInside:true},'')}catch{}
+}
+function signOutDevice(){
+  const token=activeDevice;
+  activeDevice=null;
+  if(token)Vault.forget(token);
+}
+const showPersonal=(plural=false)=>`<label class="reveal" for="showPersonal"><input type="checkbox" id="showPersonal">Mostrar contraseña${plural?'s':''}</label>`;
+function rememberBox(){
+  return `<div class="nf-device"><label class="reveal" for="rememberProfile"><input id="rememberProfile" type="checkbox" ${activeDevice?'checked':''}>Mantener mi sesión 30 días</label>
+    <p class="tiny muted">Solo en tu teléfono personal. Quien use este navegador podrá entrar a tu perfil.</p></div>`;
+}
+async function setRemember(account,enabled,isActive){
+  if(!enabled){signOutDevice();return true}
+  try{
+    const target=groups.find(g=>g.id===group.id);
+    const token=await account.remember(target,isActive);
+    if(!token||!isActive()){if(token)Vault.forget(token);return false}
+    activeDevice=token;return true;
+  }catch{return false}
+}
+async function initialScreen(){
+  const token=Vault.consent();
+  login();
+  if(!token)return;
+  const seq=epoch;
+  setPage('<main tabindex="-1" class="wrap main"><p class="loading" role="status">Abriendo tu perfil…</p></main>');
+  try{
+    const result=await Vault.resume(groups,token);
+    const found=await catalog(result.group);
+    if(epoch!==seq)return;
+    if(Vault.consent()!==token)throw new Error();
+    activeDevice=token;profile=result.account;state=profile.data;group=found;
+    scrollList=0;home();watchUpdates();
+  }catch{
+    if(epoch!==seq)return;
+    try{Vault.forget(token)}catch{}
+    login();toast('Vuelve a entrar para abrir tu perfil en este navegador.');
+  }
+}
+function recoveryForm(reset){
+  modalBox(reset?'Recuperar mi perfil':'Código de recuperación',`<form id="recoveryForm" class="stack" data-reset="${reset}">
+    ${reset?`<p class="sub">Usa el código que guardaste en Mi perfil. Funciona en el mismo navegador mientras se conserven sus datos.</p>
+      <div><label for="alias">Tu alias</label><input id="alias" autocomplete="username" required minlength="2" maxlength="28"></div>
+      <div><label for="rescue">Código de recuperación</label><input id="rescue" spellcheck="false" autocomplete="off" autocapitalize="characters" maxlength="60" placeholder="8 grupos de 4 caracteres" required></div>`:
+      `<p class="sub">Confirma tu contraseña para crear un código de un solo uso. Funciona en este navegador mientras conserves los datos de tu perfil. Si generas otro, el anterior deja de funcionar.</p>`}
+    <div><label for="personal">${reset?'Nueva contraseña':'Contraseña actual'}</label><input id="personal" type="password" autocomplete="${reset?'new':'current'}-password" required minlength="8" maxlength="128"></div>
+    ${reset?'<div><label for="again">Repite la contraseña nueva</label><input type="password" autocomplete="new-password" id="again" minlength="8" maxlength="128" required></div>':''}
+    ${showPersonal(reset)}<div class="error" role="alert"></div><button class="btn primary" type="submit">${reset?'Guardar contraseña nueva':'Generar mi código'}</button>
+    ${btn('profile','Volver a Mi perfil','textbtn')}</form>`);
+}
+function displayCode(code){
+  modalBox('Guarda tu código',`<div class="stack">
+    <p>Solo se mostrará esta vez. Guárdalo en un lugar privado junto con tu alias. No lo compartas con nadie.</p>
+    <code id="myRecovery">${esc(code)}</code>
+    <p class="sub">Si olvidas la contraseña, abre Mi perfil y elige «Tengo un código de recuperación». El código no restaura los datos borrados del navegador.</p>
+    ${btn('copyCode','Copiar código','btn outline full')}${btn('close','Listo','btn primary full')}</div>`);
+}
+// Only compare published class resources on the student's own device.
+function releases(){
+  return Object.fromEntries(group.sessions.map(s=>[s.id,[s.edition,s.book||'',s.parts.map(p=>p.id).join(',')].join('|')]));
+}
+function watchUpdates(){
+  if(profile&&!state.publications){state.publications=releases();record()}
+}
+function changesNotice(){
+  if(!profile||!state.publications)return '';
+  const now=releases();
+  const updates=group.sessions.filter(s=>state.publications[s.id]!==now[s.id]);
+  if(!updates.length)return '';
+  const s=updates[0];
+  return `<section class="nf-news"><div><strong>${updates.length===1?'Novedad de tu grupo':updates.length+' sesiones con novedades'}</strong>
+    <p class="small">Sesión ${s.n} · ${esc(s.t)}</p></div>
+    <div class="actions">${btn('session','Abrir sesión','btn solid',s.n)}${btn('seenUpdates','Marcar como visto','textbtn')}</div></section>`;
+}
 function login(){
+  activeDevice=null;
   liveLab=null;epoch++;group=profile=current=run=summary=null;state=blank();query=saveError='';view='lessons';onlyStars=false;
   modal.close();$('#feedback').textContent='';
   setPage(`<main tabindex="-1" class="entry"><section class="cover" aria-label="NorthFront">
@@ -1576,7 +1753,7 @@ function labDeck(){
 }
 
 function goLab(route){
-  if(!current&&!liveLab){scrollList=window.scrollY;if(!history.state?.nfLesson)history.pushState({nfLesson:true},'')}
+  if(!current&&!liveLab)scrollList=window.scrollY;
   liveLab=route;
   setPage(shell('<div id="lab"></div>'));
   if(group.id==='av'&&(route==='route'||route==='life')){advancedLab(route);return}
@@ -1804,11 +1981,12 @@ function rows(){
   }).join('');
 }
 function home(restore=false){
+  guardPage();
   liveLab=null;
   current=run=summary=null;
   const list=group.sessions,s=list.find(x=>x.id===state.recent)||list[0], [en,es]=split(s);
   const nav=[['lessons','Sesiones','list',list.length],['books','Materiales','book',list.filter(x=>x.book||x.guide).length],['exams','Exámenes','exam',list.filter(x=>x.quiz.length).length]];
-  setPage(shell(`<section class="banner">
+  setPage(shell(`${changesNotice()}<section class="banner">
     <div class="eyebrow">${esc(group.nombre)} · Sesión ${s.n} · ${esc(date(s).split(' · ')[0])}</div>
     <h1>${esc(en)}</h1>${es?'<p class="desc">'+esc(es)+'</p>':''}
     <div class="actions">${btn('resume',(state.drafts[s.id]?'Continuar examen':state.recent?'Continuar sesión':'Abrir sesión')+icon('arrow'),'btn primary',s.n)}
@@ -1827,7 +2005,6 @@ function openSession(n,which){
   if(!s)return;
   if(!current){
     scrollList=window.scrollY;
-    try{if(!history.state?.nfLesson)history.pushState({nfLesson:true},'')}catch{}
   }
   liveLab=null;current=s;state.recent=s.id;run=summary=null;
   const place=state.positions?.[s.id];
@@ -2428,20 +2605,24 @@ function profileView(create=false){
      ${progress(done,group.sessions.length)}
      <div class="checklist">${group.sessions.filter(s=>state.results[s.id]||state.drafts[s.id]).map(s=>btn('result',`Sesión ${s.n}<span>${state.drafts[s.id]?'Continuar':state.results[s.id].best+'/100'} →</span>`,'',s.n)).join('')}</div>
      <p class="sub">${saveError?esc(saveError):pending?'Guardando los cambios…':'El avance se conserva en este navegador. Si borras sus datos, pierdes el perfil.'}</p>
+     ${rememberBox()}
+     ${btn('getRecovery','Crear código de recuperación','btn outline full')}
      ${btn('myNotes',icon('book')+'Mis apuntes','btn outline full')}
     ${btn('stars','Ver mis guardadas','btn outline full') }
      ${btn('signout',icon('exit')+'Cerrar mi perfil','btn solid full')}</div>`);
     return;
   }
   modalBox('Mi perfil',`<div class="stack">
-    <p class="sub">Separa tus calificaciones y clases guardadas en este navegador. Cada alumno usa su propio alias y contraseña personal.</p>
+    <p class="sub">Tu avance se guarda solo en este navegador.</p>
     <div class="chooser">${btn('auth','Entrar',create?'':'active','access',`aria-pressed="${!create}"`)}${btn('auth','Crear perfil',create?'active':'','create',`aria-pressed="${create}"`)}</div>
     <form id="profileForm" class="stack" data-new="${create}">
      <div><label for="alias">Tu alias</label><input id="alias" placeholder="Nombre o apodo" autocomplete="username" minlength="2" maxlength="28" required></div>
      <div><label for="personal">Contraseña personal</label><input id="personal" placeholder="Mínimo 8 caracteres" type="password" autocomplete="${create?'new':'current'}-password" minlength="8" maxlength="128" required></div>
-     ${create?'<div><label for="again">Repite la contraseña</label><input id="again" type="password" autocomplete="new-password" required></div><p class="tiny muted">Usa una contraseña distinta a la del grupo. Guarda tus datos de acceso. No hay recuperación ni sincronización entre equipos.</p>':''}
+     ${create?'<div><label for="again">Repite la contraseña</label><input id="again" type="password" autocomplete="new-password" required></div><p class="tiny muted">Elige una contraseña distinta a la del grupo.</p>':''}
+     ${showPersonal(create)}${rememberBox()}
      <div class="error" role="alert"></div><button class="btn primary" type="submit">${create?'Guardar mi perfil':'Entrar a mi perfil'}</button>
     </form>
+    ${create?'':btn('recover','Tengo un código de recuperación','textbtn')}
     <p class="tiny muted">Puedes ver clases y practicar como invitado.</p></div>`);
 }
 function shuffle(items){
@@ -2607,12 +2788,26 @@ function share(){
 }
 function listen(i,b){speaker(current.guide.sections[lesson].examples[i].en,false,b)}
 function toggle(a,id){const pos=a.indexOf(id);if(pos===-1)a.push(id);else a.splice(pos,1)}
-document.addEventListener('change',e=>{if(e.target.id==='showPassword')$('#groupKey').type=e.target.checked?'text':'password'});
+document.addEventListener('change',async e=>{
+  const field=e.target;
+  if(field.id==='showPassword')$('#groupKey').type=field.checked?'text':'password';
+  if(field.id==='showPersonal'){
+    for(const input of modal.querySelectorAll('#personal,#again'))input.type=field.checked?'text':'password';
+  }
+  if(field.id==='rememberProfile'&&profile){
+    const owner=profile;
+    field.disabled=true;
+    const ok=await setRemember(owner,field.checked,()=>profile===owner);
+    if(owner!==profile)return;
+    field.checked=!!activeDevice;field.disabled=false;
+    toast(ok?activeDevice?'Sesión guardada en este dispositivo por 30 días.':'Se pedirá la contraseña al volver.':'No se pudo guardar la sesión. Revisa los permisos del navegador.');
+  }
+});
 document.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;$('#list').innerHTML=rows()}});
 document.addEventListener('submit',async e=>{
   e.preventDefault();
   const form=e.target;
-  if(!['profileForm','access'].includes(form.id))return;
+  if(!['profileForm','access','recoveryForm'].includes(form.id))return;
   const submit=form.querySelector('[type="submit"]'),error=form.querySelector('.error');
   if(submit.disabled)return;
   const token=epoch;
@@ -2624,6 +2819,21 @@ document.addEventListener('submit',async e=>{
       let found;
       try{found=await catalog(target)}catch{throw new Error('No se pudo abrir esta edición. Prueba la vista clásica al pie de la página.')}
       if(epoch===token&&form.isConnected)enter(found);
+    }else if(form.id==='recoveryForm'){
+      const pass=$('#personal').value,reset=form.dataset.reset==='true';
+      const active=()=>epoch===token&&form.isConnected&&modal.open;
+      if(!reset){
+        if(!profile||pending||saveError)throw new Error('Espera a que termine de guardarse el perfil.');
+        const code=await profile.recovery(pass,active);
+        if(active())displayCode(code);
+        return;
+      }
+      if(pass!==$('#again').value)throw new Error('Las contraseñas personales no coinciden.');
+      if(groups.some(g=>g.clave===pass.trim()))throw new Error('Usa una contraseña personal distinta a la del grupo.');
+      const p=await Vault.recover(group.id,$('#alias').value,$('#rescue').value,pass,active);
+      if(!active())return;
+      profile=p;state=p.data;run=summary=null;saveError='';modal.close();
+      home();watchUpdates();toast('Contraseña actualizada. Ya puedes generar otro código en Mi perfil.');
     }else if(form.id==='profileForm'){
       const create=form.dataset.new==='true',pass=$('#personal').value;
       if(create&&groups.some(g=>g.clave===pass.trim()))throw new Error('Elige una contraseña personal diferente a la de acceso del grupo.');
@@ -2631,12 +2841,17 @@ document.addEventListener('submit',async e=>{
       const initial={...state,results:{},drafts:{}};delete initial.career;
       const p=await Vault.open(group.id,$('#alias').value,pass,create,create?initial:blank());
       if(epoch!==token||!form.isConnected||!modal.open)return;
+      const active=()=>epoch===token&&form.isConnected&&modal.open;
+      const ok=await setRemember(p,$('#rememberProfile').checked,active);
+      if(!active())return;
       profile=p;state=p.data;run=summary=null;saveError='';modal.close();
+      watchUpdates();
       if(current){
         lesson=Math.max(0,Math.min(state.positions?.[current.id]?.section||0,(current.guide?.sections.length||1)-1));
         state.recent=current.id;rememberPlace();
       }
-      if(current)detail();else home();toast('Perfil abierto en este navegador.');
+      if(current)detail();else home();
+      toast(!ok?'Perfil abierto. El navegador no permitió guardar la sesión.':create?'Perfil creado. En Mi perfil puedes generar tu código de recuperación.':'Perfil abierto en este navegador.');
     }
   }catch(e){error.textContent=e.message}
   finally{submit.disabled=false;submit.innerHTML=label}
@@ -2654,17 +2869,27 @@ document.addEventListener('click',async e=>{
     case 'mission':if(training())goLab('mission');break;
     case 'labExit':exitLab();break;
     case 'remedial':remediation();break;
+    case 'seenUpdates':if(profile){state.publications=releases();record();home(true)}break;
+    case 'getRecovery':if(profile)recoveryForm(false);break;
+    case 'recover':if(!profile)recoveryForm(true);break;
+    case 'copyCode':{
+      const code=$('#myRecovery');
+      if(!code)break;
+      try{await navigator.clipboard.writeText(code.textContent);el.textContent='Copiado ✓'}
+      catch{const selection=window.getSelection();selection.selectAllChildren(code);el.textContent='Copia el texto seleccionado'}
+      break;
+    }
     case 'exit':
       if(profile&&pending){toast('Guardando tu avance. Vuelve a intentar en un momento.');break}
       if(profile&&saveError){modalBox('Hay cambios sin guardar',`<div class="stack"><p>${esc(saveError)}</p>${btn('close','Volver','btn primary')}${btn('discard','Salir sin guardar los últimos cambios','textbtn danger')}</div>`);break}
-      login();break;
-    case 'discard':login();break;
+      signOutDevice();login();break;
+    case 'discard':signOutDevice();login();break;
     case 'home':home(!!current);break;
     case 'profile':releaseMedia();stopVoice();profileView(v==='create');break;
     case 'auth':profileView(v==='create');break;
     case 'signout':
       if(saveError||pending){modal.close();toast(saveError||'Guardando…');break}
-      modal.close();epoch++;state=blank();profile=null;onlyStars=false;query=saveError='';view='lessons';home();toast('Perfil cerrado.');break;
+      signOutDevice();modal.close();epoch++;state=blank();profile=null;onlyStars=false;query=saveError='';view='lessons';home();toast('Perfil cerrado.');break;
     case 'myNotes':{
        const sessions=group.sessions.filter(s=>state.notes[s.id]);
        const entries=sessions.map(s=>'<article class="miss">'+btn('noteSource','Sesión '+s.n+icon('next'),'textbtn',s.n)+'<p class="nfNote">'+esc(state.notes[s.id])+'</p></article>').join('');
@@ -2761,20 +2986,39 @@ document.addEventListener('click',async e=>{
 });
 window.addEventListener('popstate',()=>{
   if(!group)return;
-  if(modal.open)modal.close();
-  if(liveLab)exitLab();else if(current)home(true);
+  guardPage();
+  if(modal.open){modal.close();return}
+  if(liveLab){exitLab();return}
+  if(current){home(true);return}
+  modalBox('¿Salir del aula?',`<div class="stack">
+    <p>${profile?'Tu avance se guarda en este navegador. Al salir se cerrará la sesión.':'Si sales del grupo perderás los apuntes temporales.'}</p>
+    ${btn('close','Seguir en el aula','btn primary full')}
+    ${btn('exit',profile?'Cerrar sesión y salir':'Salir del grupo','btn outline full')}</div>`);
+});
+window.addEventListener('storage',()=>{
+  if(activeDevice&&Vault.consent()!==activeDevice){
+    login();toast('La sesión de este dispositivo cambió en otra pestaña.');
+  }
 });
 window.addEventListener('beforeunload',e=>{
   if(profile&&(saveError||pending)){e.preventDefault();e.returnValue=''}
 });
-window.addEventListener('pageshow',e=>{if(e.persisted)login()});
+window.addEventListener('pageshow',e=>{if(e.persisted)initialScreen()});
 window.addEventListener('pagehide',()=>{stopVoice();releaseMedia()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){stopVoice();releaseMedia()}});
+document.addEventListener('visibilitychange',()=>{
+  if(!document.hidden)return;
+  stopVoice();releaseMedia();
+  for(const id of ['groupKey','personal','again']){
+    const field=document.getElementById(id);
+    if(field)field.type='password';
+  }
+  for(const box of document.querySelectorAll('#showPersonal,#showPassword'))box.checked=false;
+});
 // Activar solo con estilos y catálogo disponibles. El HTML de Muse queda intacto en el repo.
 for(const old of document.querySelectorAll('head style')) old.disabled=true;
 css.media='all';
 document.documentElement.style.setProperty('--photo','url("'+photo+'")');
 document.title='NorthFront · Área del alumno';
 document.body.replaceChildren(...mount.children);
-login();
+initialScreen();
 })();

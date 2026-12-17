@@ -74,3 +74,12 @@ La pestaña Mis 44 sesiones usa un segundo conjunto de 48 casos originales escri
 En el índice de Sesiones y Exámenes, `portal/exam-status.js` añade la palomita cuando la fila ya muestra la calificación del alumno, incluido 0/100. El estado de sesión estudiada es independiente. Las prácticas y los borradores sin entregar no generan esa marca. Si se inicia otro intento, la entrega anterior se conserva y el texto del borrador aclara que es nuevo.
 
 El indicador utiliza únicamente la calificación visible en `.num`. No consulta el almacenamiento de invitados ni escribe en el perfil. Si cambia el formato de las filas en `rows()`, revisar el indicador y ejecutar `node tests/exam-status.test.mjs`. El script se carga con la revisión del aula mediante `aula.html`.
+
+## Acceso en teléfonos y regreso al aula
+
+- El botón Atrás de una práctica o sesión devuelve al alumno al aula. En el inicio del grupo se pide confirmar la salida. El historial no recibe respuestas, contraseñas ni un paso por pregunta.
+- Mantener mi sesión requiere elegir la opción en un dispositivo de confianza. Durante 30 días permite reabrir un perfil en ese navegador sin volver a escribir los datos de entrada. Solo se recuerda un perfil. Cambiar de grupo, cerrar el perfil o quitar la opción retira ese permiso. Quien tenga acceso al navegador puede usar la sesión recordada.
+- El acceso opcional usa una clave no exportable en IndexedDB y una marca de consentimiento local. Al reabrir se comprueban el plazo, el grupo y la versión de la clave del grupo. Si faltan permisos se mantiene el ingreso manual. Los perfiles anteriores conservan su formato.
+- En Mi perfil, el alumno puede generar un código de recuperación tras confirmar su contraseña. Debe guardarlo antes de necesitarlo. Crear otro invalida el anterior. Para usarlo se entra al mismo grupo y navegador, se elige Tengo un código de recuperación y se define una contraseña nueva. El código se usa una sola vez. Borrar los datos del sitio elimina también la copia local necesaria para recuperar el perfil.
+- Los avisos de novedades comparan las sesiones, grabaciones, libros y exámenes del grupo con la última versión vista por el perfil. Aparecen dentro del aula al volver a cargarla. El sitio no recopila direcciones de correo.
+- Ejecutar `node tests/access.test.mjs` desde la raíz con Playwright y Chromium. Usar siempre grupos y datos ficticios para las pruebas de acceso.

@@ -832,3 +832,22 @@ svg.nfRig{display:block;width:100%!important;height:auto!important;max-width:100
 .row .nf-exam-done svg{width:16px;height:16px;flex:none}
 .row .nf-exam-link .nf-exam-done{margin-right:5px}
 @media(max-width:365px){.row .nf-exam-link{gap:5px}.row .nf-exam-link .nf-exam-done{margin-right:0}.row .nf-exam-link>svg{display:none}}
+
+/* Device consent, local recovery and new class material */
+#profileForm,#recoveryForm{gap:12px}
+#modal .reveal{padding:4px 0;margin:0;min-height:38px}
+#modal .reveal input{flex-shrink:0;min-width:20px;height:20px}
+.nf-device,.nf-news{background:var(--fog);border:1px solid var(--line);padding:11px 14px;border-radius:14px}
+.nf-device p{margin:2px 0 1px;line-height:1.45}
+#myRecovery{display:block;padding:14px;font-size:1.08rem;line-height:1.6;background:var(--sand);color:var(--amber);border-radius:12px;user-select:all;overflow-wrap:anywhere}
+.nf-news{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;background:var(--white);border-left:4px solid #ffba43}
+.nf-news p{margin-top:4px}
+#profileForm .error:empty,#recoveryForm .error:empty{display:none}
+@media(max-width:520px){
+ #profileForm{gap:9px}
+ #modal:has(#profileForm){padding:15px}
+ #modal:has(#profileForm) .dialoghead{margin-bottom:6px}
+ #modal:has(#profileForm) .stack{gap:9px}
+ #profileForm input:not([type=checkbox]){min-height:45px;padding:9px 12px}
+ #profileForm .nf-device{padding:6px 10px 10px}
+}
