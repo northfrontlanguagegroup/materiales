@@ -562,23 +562,6 @@ textarea{font:inherit;color:var(--ink);background:var(--paper);min-width:0;resiz
 }
 
 svg.nfRig{display:block;width:100%!important;height:auto!important;max-width:100%}
-.nfGarage{min-width:0;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}
-.nfBay{background:linear-gradient(180deg,#0000 75%,#526a81 75%,#152636),radial-gradient(ellipse at 50% 90%,#5398a9 0%,transparent 68%),repeating-linear-gradient(90deg,#152e44 0 9%,#102236 9% 9.5%);border-radius:16px;padding:12px;color:#fff}
-.nfBay>div{display:flex;gap:6px;align-items:center;justify-content:space-between;font-size:.84rem;flex-wrap:wrap}
-.nfBay b{color:#ffce63}
-.nfBay svg.nfRig{max-width:555px;margin:auto}
-.nfCategories,.nfOptions{display:grid;gap:6px;grid-template-columns:repeat(auto-fit,minmax(min(100%,99px),1fr))}
-.nfCategories button,.nfOptions button{font-size:.86rem;background:var(--white);border:1px solid var(--line);border-radius:11px;padding:7px 3px;color:var(--ink);flex-direction:column;gap:4px}
-.nfGarage button[aria-pressed=true]{border-color:var(--green);background:var(--mint);color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
-.nfGarage button:hover{border-color:var(--green)}
-.nfOptions small{font-size:.76rem;font-weight:400}
-.nfOptions i{height:14px;width:70%;border-radius:6px;box-shadow:inset 0 -4px 0 #0002,inset 0 0 0 1px #0003}
-.nfGarage .btn:disabled{opacity:1;color:var(--muted);background:var(--fog)}
-.nfGarage{container-type:inline-size}
-@container (max-width:414px){.nfCategories,.nfOptions:has(>button:nth-child(4):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}}
-@container (min-width:275px) and (max-width:622px){.nfOptions:not(:has(>button:nth-child(4):last-child)){grid-template-columns:repeat(3,minmax(0,1fr))}}
-@container (max-width:274px){.nfOptions{grid-template-columns:repeat(2,minmax(0,1fr))}}
-
 .nfcar{display:grid;gap:20px;--teal:#0d6c66}
 .nfcar .cr-row{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 14px}
 .nfcar .cr-balance{display:flex;align-items:center;gap:7px;font-size:.94rem;font-weight:bold}
