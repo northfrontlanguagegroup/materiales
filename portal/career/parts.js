@@ -80,7 +80,7 @@ const partNames=new Set([...front,...rear].map(row=>row[2]).concat(sideCards({},
 function masteredParts(c){
   return [...partNames].filter(name=>c.partSkills?.[name]===3).length;
 }
-function openPartsLab({c,frame,find,action,icon,esc,shuffle,progress,toast,save,leave,leaveLabel,onLeave,onMaster,garageChoice,garagePaint,truckSVG}){
+function openPartsLab({c,frame,find,action,icon,esc,shuffle,progress,toast,save,commit,leave,leaveLabel,onLeave,onMaster,garageChoice,garagePaint,truckSVG}){
   let nfRigSeq=0;
 function nfFront(c){
   // A common teaching diagram. The painted panels, lights and roof follow the selected cab.
@@ -363,7 +363,7 @@ function nfRear(c){
       <h2 lang="en">${esc(description)}</h2>${!level?`<p>${esc(name?card.es:'Toca el punto que corresponde a '+card.es+'.')}</p>`:`<details><summary>Pista</summary>${esc(card.hint)}</details>`}</div>`;
     page(`<div class="cr-row"><h1>${levels[level]} · ${i+1} de ${deck.length}</h1>${action('pt-home','Volver a explorar','textbtn')}</div>${progress(i,deck.length)}
       <div class="pt-cols pt-test"><div class="pt-display">${diagram(name?[card]:choices,name?'name':'choose')}</div>
-      <section class="pt-card">${prompt}<div class="pt-work">${name?choices.map((v,n)=>action('pt-answer'+n,`<b>${'ABCD'[n]}</b><span lang="en">${esc(v.en)}</span>`,'pt-choice')).join(''):`<p>Toca una letra sobre el camión.</p><div class="pt-letters">${choices.map((_,n)=>action('pt-answer'+n,'ABCD'[n],'btn outline')).join('')}</div>`}</div></section></div>`,id=>{
+      <section class="pt-card">${prompt}<div class="pt-work">${name?choices.map((v,n)=>action('pt-answer'+n,`<b>${'ABCD'[n]}</b><span lang="en">${esc(v.en)}</span>`,'pt-choice')).join(''):`<p>Toca una letra sobre el camión.</p><div class="pt-letters">${choices.map((_,n)=>action('pt-answer'+n,'ABCD'[n],'btn outline')).join('')}</div>`}</div></section></div>`,async id=>{
       if(id==='pt-read'||id==='pt-phrase')return speak(id==='pt-phrase'?card.example:description);
       if(graded){if(id==='pt-next'){i++;turn()}return}
       if(!id.startsWith('pt-answer'))return;
@@ -375,9 +375,21 @@ function nfRear(c){
       if(ok){
         correct++;
         const before=flags(card);
-        c.partSkills={...c.partSkills,[card.en]:before|bit};
-        if(before!==3&&done(card)){reward=onMaster();earned++}
-        save();
+        if(commit){
+          if(!(before&bit)){
+            const oldCoins=c.coins,oldXP=c.xp;
+            const pair=name?{prompt:card.es,answer:answer.en}:{prompt:card.en,answer:answer.es};
+            if(!await commit({type:'part',bit,...pair}))return;
+            if(done(card)){
+              reward=`Pieza dominada · +${c.xp-oldXP} XP y +${c.coins-oldCoins} monedas`;
+              earned++;
+            }
+          }
+        }else{
+          c.partSkills={...c.partSkills,[card.en]:before|bit};
+          if(before!==3&&done(card)){reward=onMaster();earned++}
+          save();
+        }
       }else errors.push(card);
       if(!name)find('.pt-display').innerHTML=diagram(choices,'solution',card,ok?null:answer);
       const box=find('.pt-work');

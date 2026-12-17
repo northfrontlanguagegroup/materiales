@@ -819,7 +819,7 @@ function syncStatus(){
   const note=$('#saveError');
   if(note){note.hidden=!saveError;note.innerHTML=saveError?esc(saveError)+' '+btn('saveAgain','Reintentar guardado','textbtn'):''}
   const stamp=$('#savedStatus');
-  if(stamp)stamp.textContent=!profile?'':saveError?'Hay cambios pendientes de guardar.':pending?'Guardando…':'Guardado en este navegador.';
+  if(stamp)stamp.textContent=!profile?'':saveError?'Hay cambios pendientes de guardar.':pending?'Guardando…':profile.cloud?'Guardado en tu cuenta.':'Guardado en este navegador.';
 }
 function record(){
   if(!profile)return;
@@ -1007,7 +1007,39 @@ function modalBox(title,content){
   if(!modal.open)modal.showModal();
 }
 modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()});
-let activeDevice=null;
+let activeDevice=null,cloud=null,cloudLoader=null;
+function cloudButton(){
+  return cloud?btn('cloud','Entrar con mi correo','btn outline full','','id="cloudEntry"'):'';
+}
+async function setupCloud(){
+  if(!cloudLoader){
+    const src=new URL(document.querySelector('script[src*="portal/aula.js"]').src);
+    cloudLoader=import(new URL('cloud/access.js'+src.search,src).href).then(module=>module.connect({
+      modal,modalBox,btn,blank,active:()=>!profile,
+      isGroupKey:pass=>groups.some(g=>g.clave===pass.trim()),
+      expire(){
+        if(!profile?.cloud)return;
+        profile.stop();void cloud?.quit();login();toast('Tu sesión cambió o terminó. Vuelve a entrar con tu correo.');
+      },
+      async accept(account){
+        const seq=epoch,target=groups.find(g=>g.id===account.group);
+        if(!target)throw Error('NF_ENROLLMENT');
+        const found=await catalog(target);
+        if(profile||seq!==epoch)throw Error('NF_SESSION');
+        profile=account;group=found;state=account.data;current=run=summary=null;epoch++;
+        query=saveError='';view='lessons';onlyStars=false;scrollList=0;
+        modal.close();home();watchUpdates();
+      }
+    }));
+  }
+  cloud=await cloudLoader;
+}
+async function leaveAccount(){
+  if(!profile?.cloud)return;
+  profile.stop();modal.close();
+  setPage('<main class="wrap main"><p role="status">Cerrando sesión…</p></main>');
+  await cloud.quit();
+}
 function guardPage(){
   // Use a single navigation entry. Do not add history for every answer.
   try{if(!history.state?.nfInside)history.pushState({nfInside:true},'')}catch{}
@@ -1033,9 +1065,25 @@ async function setRemember(account,enabled,isActive){
 }
 async function initialScreen(){
   const token=Vault.consent();
+  if(profile?.cloud)profile.stop();
   login();
-  if(!token)return;
   const seq=epoch;
+  try{
+    await setupCloud();
+    if(epoch!==seq||group)return;
+    if(cloud){
+      if(await cloud.resume(()=>epoch===seq&&!group))return;
+      if(epoch!==seq||group)return;
+      if(!$('#cloudEntry'))$('#access')?.insertAdjacentHTML('afterend',cloudButton());
+    }
+  }catch{
+    cloudLoader=null;
+    if(epoch!==seq||group)return;
+    if(cloud){
+      login();toast('Revisa tu acceso en línea y vuelve a entrar con tu correo.');return;
+    }
+  }
+  if(!token||epoch!==seq||group)return;
   setPage('<main tabindex="-1" class="wrap main"><p class="loading" role="status">Abriendo tu perfil…</p></main>');
   try{
     const result=await Vault.resume(groups,token);
@@ -1101,6 +1149,7 @@ function login(){
    <div class="pass"><input type="password" id="groupKey" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Escribe tu contraseña" maxlength="150">
    </div><label class="reveal" for="showPassword"><input type="checkbox" id="showPassword">Mostrar contraseña</label>
    <div class="error" role="alert"></div><button class="btn primary full" type="submit">Entrar al aula ${icon('arrow')}</button></form>
+   ${cloudButton()}
    <div class="gateFoot">${icon('lock','small')}Si olvidaste tu contraseña, pídesela al profesor.</div>
   <a href="?clasico=1" class="classic">Abrir vista clásica</a></div></section></main>`);
 }
@@ -2092,7 +2141,7 @@ function notes(){
   const existing=state.notes?.[current.id]||'';
   modalBox('Mis apuntes',`<div class="stack"><div><strong>Sesión ${current.n}</strong><p class="sub">Escribe la frase que quieres practicar o una duda para tu profesor.</p></div>
     <textarea maxlength="1200" id="notes" rows="6" aria-label="Notas de la sesión" placeholder="Escribe aquí…">${esc(existing)}</textarea>
-    <p class="sub">${profile?'Se guardan en tu perfil de este navegador.':'Si sales del grupo, los apuntes se pierden. Crea un perfil para conservarlos.'}</p>
+    <p class="sub">${profile?.cloud?'Se guardan en tu cuenta NorthFront.':profile?'Se guardan en tu perfil de este navegador.':'Si sales del grupo, los apuntes se pierden. Crea un perfil para conservarlos.'}</p>
     ${btn('saveNotes','Guardar apuntes','btn primary')}</div>`);
   $('#notes').focus();
 }
@@ -2787,18 +2836,18 @@ function profileView(create=false){
     modalBox('Mi perfil',`<div class="stack"><div><h3>${esc(state.name)}</h3><p class="sub">${esc(group.nombre)} · ${esc(group.nivel)}</p></div>
      <div class="stats"><div><strong>${done}</strong>Estudiadas</div><div><strong>${state.stars.length}</strong>Guardadas</div><div><strong>${count}</strong>Exámenes</div></div>
      ${progress(done,group.sessions.length)}
-     ${mailInfo()}
+     ${profile.cloud?'<p class="notice">Cuenta en línea · Correo confirmado</p>':mailInfo()}
      <div class="checklist">${group.sessions.filter(s=>state.results[s.id]||state.drafts[s.id]).map(s=>btn('result',`Sesión ${s.n}<span>${state.drafts[s.id]?'Continuar':state.results[s.id].best+'/100'} →</span>`,'',s.n)).join('')}</div>
-     <p class="sub">${saveError?esc(saveError):pending?'Guardando los cambios…':'El avance se conserva en este navegador. Si borras sus datos, pierdes el perfil.'}</p>
-     ${rememberBox()}
-     ${btn('getRecovery','Crear código de recuperación','btn outline full')}
+     <p class="sub">${saveError?esc(saveError):pending?'Guardando los cambios…':profile.cloud?'Tus apuntes y viajes se guardan en tu cuenta.':'El avance se conserva en este navegador. Si borras sus datos, pierdes el perfil.'}</p>
+     ${profile.cloud?'<p class="tiny muted">'+(profile.remember?'Sesión de hasta 30 días.':'Se pedirá tu contraseña al volver.')+'</p>':rememberBox()+btn('getRecovery','Crear código de recuperación','btn outline full')}
      ${btn('myNotes',icon('book')+'Mis apuntes','btn outline full')}
     ${btn('stars','Ver mis guardadas','btn outline full') }
      ${btn('signout',icon('exit')+'Cerrar mi perfil','btn solid full')}</div>`);
     return;
   }
   modalBox('Mi perfil',`<div class="stack">
-    <p class="sub">Tu avance se guarda solo en este navegador.</p>
+    ${cloudButton()}
+    <p class="sub">${cloud?'Perfil local · ':''}Tu avance se guarda solo en este navegador.</p>
     <div class="chooser">${btn('auth','Entrar',create?'':'active','access',`aria-pressed="${!create}"`)}${btn('auth','Crear perfil',create?'active':'','create',`aria-pressed="${create}"`)}</div>
     <form id="profileForm" class="stack" data-new="${create}">
      <div><label for="alias">Tu alias</label><input id="alias" placeholder="Nombre o apodo" autocomplete="username" minlength="2" maxlength="28" required></div>
@@ -3060,6 +3109,7 @@ document.addEventListener('click',async e=>{
   if(!el||el.disabled)return;
   const v=el.dataset.value,i=Number(v),a=el.dataset.act;
   if(a==='close'){modal.close();return}
+  if(a==='cloud'&&cloud&&!profile){cloud.form('login',group?.id);return}
   if(!group)return;
   switch(a){
     case 'route':goLab('route');break;
@@ -3084,14 +3134,14 @@ document.addEventListener('click',async e=>{
     case 'exit':
       if(profile&&pending){toast('Guardando tu avance. Vuelve a intentar en un momento.');break}
       if(profile&&saveError){modalBox('Hay cambios sin guardar',`<div class="stack"><p>${esc(saveError)}</p>${btn('close','Volver','btn primary')}${btn('discard','Salir sin guardar los últimos cambios','textbtn danger')}</div>`);break}
-      signOutDevice();login();break;
-    case 'discard':signOutDevice();login();break;
+      await leaveAccount();signOutDevice();login();break;
+    case 'discard':await leaveAccount();signOutDevice();login();break;
     case 'home':home(!!current);break;
     case 'profile':releaseMedia();stopVoice();profileView(v==='create');break;
     case 'auth':profileView(v==='create');break;
     case 'signout':
       if(saveError||pending){modal.close();toast(saveError||'Guardando…');break}
-      signOutDevice();modal.close();epoch++;state=blank();profile=null;onlyStars=false;query=saveError='';view='lessons';home();toast('Perfil cerrado.');break;
+      await leaveAccount();signOutDevice();modal.close();epoch++;state=blank();profile=null;onlyStars=false;query=saveError='';view='lessons';home();toast('Perfil cerrado.');break;
     case 'myNotes':{
        const sessions=group.sessions.filter(s=>state.notes[s.id]);
        const entries=sessions.map(s=>'<article class="miss">'+btn('noteSource','Sesión '+s.n+icon('next'),'textbtn',s.n)+'<p class="nfNote">'+esc(state.notes[s.id])+'</p></article>').join('');
@@ -3193,7 +3243,7 @@ window.addEventListener('popstate',()=>{
   if(liveLab){exitLab();return}
   if(current){home(true);return}
   modalBox('¿Salir del aula?',`<div class="stack">
-    <p>${profile?'Tu avance se guarda en este navegador. Al salir se cerrará la sesión.':'Si sales del grupo perderás los apuntes temporales.'}</p>
+    <p>${profile?.cloud?'Al salir se cerrará tu sesión en este dispositivo.':profile?'Tu avance se guarda en este navegador. Al salir se cerrará la sesión.':'Si sales del grupo perderás los apuntes temporales.'}</p>
     ${btn('close','Seguir en el aula','btn primary full')}
     ${btn('exit',profile?'Cerrar sesión y salir':'Salir del grupo','btn outline full')}</div>`);
 });
