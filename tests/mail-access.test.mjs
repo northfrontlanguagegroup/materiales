@@ -204,6 +204,20 @@ try{
   await click('#modal [data-act=close]');
   await click(profile);await login(newPass);await signedIn();
   await click(profile);await linked(false);await noLeaks();
+  const saved=await page.evaluate(()=>JSON.stringify({...localStorage}));
+  const prior=calls.length;
+  await page.goto(origin+'/?prueba=correo');
+  await visible('#deliveryCheck');
+  assert.equal(calls.length,prior,'Loading the delivery check sent a message');
+  await page.fill('#deliveryCheck #mailAddress',address);
+  await submit('deliveryCheck');
+  await visible('#mailVerify button[type=submit]:enabled');
+  await otp('999999');await checkError('mailVerify');
+  await otp(active.pin);
+  await visible('.gateBox a.btn');
+  assert.match(await page.innerText('.gateBox h1'),/Código correcto/);
+  assert.ok((await page.evaluate(()=>JSON.stringify({...localStorage})))===saved,'Test changed profile data');
+  assert.equal(calls.length,prior+3);
   assert.deepEqual(errors,[]);
   console.log('Profile mail simulation passed. Delivery failures, verification, recovery after reload, password rotation, relinking and private fields checked.');
 }finally{await browser.close()}
