@@ -23,7 +23,7 @@ try{
   await page.goto('https://advanced.invalid/');
   const report=await page.evaluate(async()=>{
     const {advancedPractice}=await import('/portal/advanced/lab.js');
-    const {topics,cases}=await import('/portal/advanced/content.js');
+    const {topics,cases,classCases}=await import('/portal/advanced/content.js');
     const lab=document.querySelector('#lab');
     const counts={checks:0,expert:0,mixed:0,retries:0,interruptions:0};
     const check=(ok,msg)=>{
@@ -48,7 +48,7 @@ try{
     function load(profile){
       release();
       state=profile?structuredClone(saved):{};
-      advancedPractice({lab,state,profile,route:'route',topics,cases,shuffle,esc,
+      advancedPractice({lab,state,profile,route:'route',topics,cases,classCases,shuffle,esc,
         record:()=>{saved=structuredClone(state)},icon:empty,toast:empty,progress:empty,
         exitLab:empty,goLab:empty,onRelease:cleanup=>{release=cleanup}});
     }
@@ -91,7 +91,7 @@ try{
     for(const mode of ['expert','mixed']){
       const profile=mode==='expert';
       if(profile)saved={};
-      load(profile);hit(mode);
+      load(profile);hit('work');hit(mode);
       let writeCount=0;
       for(let done=0;done<48;done++){
         assertOrder();
@@ -164,6 +164,30 @@ try{
     check(state.advanced.best===48,'A lower score erased a previous record');
     check(lab.querySelectorAll('details.ax-card').length===8,'Missing review items');
     check([...lab.querySelectorAll('.ax-stages .ax-card')].every(row=>row.textContent.includes('5 / 6')),'Incorrect stage breakdown');
+    const before=JSON.stringify(trip());
+    hit('course');
+    const lesson=k=>{
+      check(lab.querySelector('.ax-question').textContent===classCases[k][0],'Incorrect session');
+      const choice=[...lab.querySelectorAll('[data-ax^="say"]')].find(b=>b.querySelector('span').textContent===classCases[k][2]);
+      check(!!choice,'Missing correct answer');
+      choice.click();
+      submit(classCases[k][6]);
+      check(lab.querySelector('.ax-note').textContent.includes(classCases[k][5]),'Missing session feedback');
+      hit('next');
+    };
+    for(let i=0;i<48;i++){
+      lab.querySelector('#ax-lesson').value=String(i);hit('one');lesson(i);
+      check(!state.advanced.course.trip,'An individual exercise changed the route');
+    }
+    hit('expert');
+    for(let i=0;i<48;i++){
+      const k=state.advanced.course.trip.queue[0];
+      verifyMap(i);lesson(k);
+      if(i===16){hit('back');hit('work');hit('course');hit('resume')}
+    }
+    check(state.advanced.course.best===48,'Course not successfully completed');
+    check(JSON.stringify(trip())===before,'The two routes shared progress');
+    counts.sessions=48;counts.standalone=48;
     release();
     return counts;
   });

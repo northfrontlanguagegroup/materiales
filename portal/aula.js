@@ -1566,7 +1566,7 @@ function labDeck(){
   const tile=(a,art,title,desc,tone='')=>btn(a,`<span class="miniArt ${tone}">${art}</span><span class="grow"><strong>${title}</strong><small>${desc}</small></span>${icon('next')}`,'nfTile');
   const careerArt=`<svg viewBox="0 0 56 36" aria-hidden="true"><path d="M9 28h38" stroke="#8ea2be" stroke-width="2"/><rect x="4" y="6" width="28" height="18" rx="2" fill="#fff"/><path d="M34 24V7h8l7 11 3 1v6H34" fill="#ffc04d"/><path fill="#224a6b" d="M37 10h4l4 7h-8Z"/><path d="M7 17h20" stroke="#188577" stroke-width="3"/><g fill="#142c41" stroke="#fff" stroke-width="2"><circle cx="12" cy="25" r="4"/><circle cx="22" cy="25" r="4"/><circle cx="35" cy="25" r="4"/><circle cx="46" cy="25" r="4"/></g></svg>`;
   return `<section class="nflabs" aria-label="Zona de práctica"><div class="nfheading"><h2>Zona de práctica</h2><small>Sin gastar intentos</small></div><div class="dock lessonsDock">
-   ${tile('route',roadBadge,'En ruta con el oficial',group.id==='av'?'8 etapas · 48 casos':group.id==='g3'?'Reto DOT · 15 paradas':state.routeScore?'Mejor vuelta · '+state.routeScore+'/6':roads[routeKey()].title,'mint')}
+   ${tile('route',roadBadge,'En ruta con el oficial',group.id==='av'?'2 recorridos · 96 casos':group.id==='g3'?'Reto DOT · 15 paradas':state.routeScore?'Mejor vuelta · '+state.routeScore+'/6':roads[routeKey()].title,'mint')}
    ${m?tile('mission',soundBadge,'Cabina de voz',state.cabinScores?.[m[0]]?'Mejor vuelta · '+state.cabinScores[m[0]]+'/'+m[3].length:m[2]):''}
    ${tile('career',careerArt,'Modo carrera','Rutas, juegos y taller','night')}
    ${pick?tile('remedial',icon('exam'),count?'Repasar errores':'Práctica rápida',count?count+' por reforzar':'5 preguntas','honey'):''}

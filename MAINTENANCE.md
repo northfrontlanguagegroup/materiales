@@ -55,3 +55,7 @@ Las ilustraciones son interpretaciones originales para practicar vocabulario. Se
 - La lectura en voz alta de los casos y expresiones usa la voz de inglés del navegador cuando está disponible. Los diálogos se pueden leer sin audio.
 - El mapa anterior usa una escala de seis preguntas que no se mezcla con los resultados de 48 casos. El progreso nuevo se guarda con el perfil o, para invitados, en el navegador compartido de Avanzado.
 - Usar `node tests/advanced.test.mjs` para comprobar avance del camión, correcciones, reanudación y resultados. El juego Une las parejas ahora muestra las dos columnas y permite comenzar con cualquiera de los dos idiomas.
+
+### Repaso de las sesiones 1 a 44
+
+La pestaña Mis 44 sesiones usa un segundo conjunto de 48 casos originales escritos a partir del temario. Los casos 1–22 corresponden a las sesiones históricas del Grupo 1, 23–44 a las de Avanzado y 45–48 integran temas. El selector permite practicar cualquiera de ellos sin modificar los resultados de los recorridos. Inglés en ruta conserva sus 48 casos de operación y su propio progreso. Al añadir clases, mantener estables las posiciones de los dos conjuntos.

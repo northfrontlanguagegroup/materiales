@@ -66,3 +66,10 @@
  .ax .ax-row{gap:6px 9px}.ax-case .ax-readout p{display:none}.ax-side{gap:10px}
 }
 @media(max-width:355px){.ax-stages{grid-template-columns:minmax(0,1fr)}.ax-hero{padding:15px}}
+.ax-tracks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;border-radius:18px;padding:5px;background:var(--fog)}
+.ax-tracks button{border-radius:14px;flex-direction:column;padding:12px;gap:4px}
+.ax-tracks button[aria-pressed=true]{background:#12545b;color:white}
+.ax-tracks button[aria-pressed=true] small{color:#baffeb}
+.ax-choose select{min-width:0;flex:1 1 270px;max-width:100%;color:var(--ink);background:var(--white);font:inherit;padding:12px;border:1px solid var(--muted);border-radius:11px}
+.ax-choose label{font-size:1rem;margin:0}
+@media(max-width:550px){.ax-tracks button{font-size:.92rem;padding:9px 3px}.ax-tracks small{font-size:.74rem}.ax-choose button{width:100%}}
