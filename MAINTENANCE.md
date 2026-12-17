@@ -47,3 +47,11 @@ Las ilustraciones son interpretaciones originales para practicar vocabulario. Se
 - [Peterbilt 389, planos de cabina](https://www.peterbilt.com/static-assets/documents/resources/2021_hd_body_builder_manual_v4.pdf#page=29).
 - [Volvo VNL 860, vistas acotadas](https://www.volvotrucks.us/media/vtna/files/shared/body-builder/manuals/2026/volvo-section-0-general-information-approved.pdf#page=65).
 - [Freightliner Cascadia, configuraciones](https://www.freightliner.com/trucks/cascadia/specifications/) e [International LoneStar, presentación del diseño](https://news.international.com/news?item=116).
+
+## Avanzado y práctica de vocabulario
+
+- En ruta con el oficial abre para Avanzado un recorrido ilustrativo de Laredo a Chicago. Ocho etapas de seis situaciones se barajan por etapa. El reto mixto pide reconstruir 24 expresiones y el experto pide 48. Los errores se repiten en la misma etapa sin borrar los aciertos previos.
+- Inglés para la vida diaria tiene 16 temas, cada uno con tres niveles de seis expresiones, práctica contextual, escritura y conversación de autoevaluación. Un segundo acierto independiente consolida la expresión. Las respuestas abiertas se descartan al salir.
+- La lectura en voz alta de los casos y expresiones usa la voz de inglés del navegador cuando está disponible. Los diálogos se pueden leer sin audio.
+- El mapa anterior usa una escala de seis preguntas que no se mezcla con los resultados de 48 casos. El progreso nuevo se guarda con el perfil o, para invitados, en el navegador compartido de Avanzado.
+- Usar `node tests/advanced.test.mjs` para comprobar avance del camión, correcciones, reanudación y resultados. El juego Une las parejas ahora muestra las dos columnas y permite comenzar con cualquiera de los dos idiomas.

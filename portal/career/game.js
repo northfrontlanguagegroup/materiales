@@ -1,4 +1,4 @@
-export function startCareer({lab,group,state,profile,record,speaker,stopVoice,icon,esc,toast,progress,shuffle,exitLab,
+export function startCareer({lab,group,state,profile,record,speaker,stopVoice,icon,esc,toast,progress,shuffle,exitLab,goLab,
   missions,newG4,roads,g3Cards,g3Reference,careerCities:routes,cityScene,truckSVG,openWorkshop,modelName,careerArcade,partsGame}){
   const key='nf.carrera.1.'+group.id;
   const groupKey=Object.prototype.hasOwnProperty.call(missions,group.id)?group.id:'individual', mission=missions[groupKey];
@@ -47,7 +47,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
   const balance=()=>`<span class="cr-coin" aria-hidden="true">$</span>${c.coins} monedas`;
   const games=[
     ['radio','Radio de ruta','Escucha y contesta al oficial.','speaker'],
-    ['pairs','Memorama','Une palabras de la ruta en inglés y español.','copy'],
+    ['pairs','Une las parejas','Une palabras de la ruta en inglés y español.','copy'],
     ['signs','Busca el andén','Lee las instrucciones y elige la puerta correcta.','pin'],
     ['parts','Localiza la pieza','Identifica las partes de tu propia unidad en inglés.','search']
   ];
@@ -67,6 +67,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       const id=b.dataset.cr;
       if(id==='back')return back?dashboard():exitLab();
       if(id==='garage')return garage();
+      if(advanced&&goLab&&['life','route'].includes(id))return goLab(id);
       if(id==='hub')return hub();
       if(id==='atlas')return atlas();
       if(id==='stats')return stats();
@@ -121,6 +122,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
        ${shortcut('atlas','pin','Pasaporte',stamps()+' de '+routes.length+' destinos')}
        ${shortcut('study','book','Repasar frases',n?n+' para reforzar':'Práctica de tu grupo')}
       </div>
+       ${advanced&&goLab?`<section class="cr-row rc-strip"><b>Zona de práctica · Avanzado</b><div class="actions">${action('route',icon('pin')+'Mapa de 48 casos')}${action('life',icon('book')+'Inglés cotidiano')}</div></section>`:''}
       <section class="cr-row rc-strip"><div><b>Reto semanal</b><p class="small">De lunes a domingo · ${c.weekly>=goal?'¡Meta superada!':(goal-c.weekly)+' XP para ganar 25 monedas'}</p></div>
       <div class="rc-xp"><small>${c.weekly} / ${goal} XP</small>${progress(Math.min(c.weekly,goal),goal)}</div></section>`);
   }

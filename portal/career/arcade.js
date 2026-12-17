@@ -1,6 +1,6 @@
 // Las partidas son efímeras. Solo se registra el resultado al resolver los cuatro retos.
 function careerArcade({frame,action,find,icon,esc,shuffle,speaker,stopVoice,c,groupKey,onReward,hub,game}){
-  const titles={radio:'Radio de ruta',pairs:'Memorama',signs:'Busca el andén'};
+  const titles={radio:'Radio de ruta',pairs:'Une las parejas',signs:'Busca el andén'};
   const total=4, advanced=groupKey==='av'||groupKey==='g3'||c.xp>=300;
   const primary='btn primary', choose=a=>shuffle(a)[0];
   let score,solved,finished;
@@ -213,51 +213,58 @@ function careerArcade({frame,action,find,icon,esc,shuffle,speaker,stopVoice,c,gr
     const words=shuffle(advanced?tech:common).slice(0,total);
     const spanish=shuffle(words),matched=new Set(),missed=new Set();
     if(spanish.every((w,i)=>w===words[i]))spanish.push(spanish.shift());
-    let active=-1,face=-1,study=true,locked=false;
+    // Both lists stay visible and keep their positions. The student may start on either side.
+    let active=null;
     const context=([en,es,line])=>`<p><b lang="en">${esc(en)}</b> · ${esc(es)}</p><p lang="en">${esc(line)}</p>`;
-    // Al voltear una tarjeta se actualiza solo el tablero, sin subir al inicio de la página.
-    function update(html,act){
-      if(study)render(html,act);
-      else find('.ca-game').outerHTML=shell(html);
-    }
-    function board(){
-      const prompt=study?'Memoriza cada pareja. Se mezclará el inglés y se ocultará el español.':'Elige una palabra en inglés y voltea su pareja en español.';
-      const rows=words.map(([word],i)=>{
-        const hit=matched.has(i), id=words.indexOf(spanish[i]), paired=matched.has(id);
-        const a=action('ca-en'+i,`<span lang="en">${esc(study?spanish[i][0]:word)}</span>${hit?icon('check'):''}`,'ca-tile'+(hit?' ca-found':active===i?' ca-picked':''),hit||study||locked);
-        const open=study||paired||face===i;
-        const b=action('ca-es'+i,open?esc(spanish[i][1]):`<span class="ca-sr">Voltear tarjeta </span>${i+1}`,'ca-tile'+(paired?' ca-found':!open?' ca-back':face===i?' ca-flip':''),paired||study||locked||active<0);
-        return a+b;
-      }).join('');
-      update(`<h2 class="ca-prompt">${prompt}</h2>
-        <div class="ca-board"><b>Inglés</b><b>Español</b>${rows}</div>
-        <div class="ca-response" role="status">${study?action('ca-hide','Ocultar y jugar'+icon('arrow'),primary):
-          locked?`<div class="ca-note ${matched.has(active)?'':'ca-retry'}">
-          <b>${matched.has(active)?'¡Pareja encontrada!':'Esa tarjeta era «'+esc(spanish[face][0])+'»'}</b>
-          ${context(words[active])}${action('ca-hide','Seguir'+icon('arrow'),primary)}</div>`:
-          active<0?'':`<p>Busca la pareja de <b lang="en">${esc(words[active][0])}</b>.</p>`}</div>`,(id)=>{
-        if(id==='ca-hide'){study=locked=false;active=face=-1;return board()}
-        if(study||locked)return;
-        if(id.startsWith('ca-en')){
-          active=Number(id.slice(5));return board();
+    const tile=(side,n)=>action('ca-'+side+n,`<span lang="${side}">${esc(side==='en'?words[n][0]:spanish[n][1])}</span>`,'ca-tile');
+    const cards=words.map((_,i)=>tile('en',i)+tile('es',i)).join('');
+    render(`<h2 class="ca-prompt">Toca una palabra y luego su traducción.</h2>
+      <div class="ca-board"><b>Inglés</b><b>Español</b>${cards}</div>
+      <div class="ca-response" role="status"><div class="ca-note ca-guide">Empieza en cualquiera de las columnas. Toca otra palabra del mismo lado para cambiar tu selección.</div></div>`,
+      (id,button)=>{
+        const match=/^ca-(en|es)([0-3])$/.exec(id);
+        if(!match)return;
+        const side=match[1],n=+match[2],word=side==='en'?words[n]:spanish[n];
+        if(matched.has(word))return;
+        const response=find('.ca-response');
+        const board=find('.ca-board');
+        board.querySelectorAll('.ca-mismatch').forEach(b=>b.classList.remove('ca-mismatch'));
+        if(!active||active.side===side){
+          if(active){
+            active.button.classList.remove('ca-picked');
+            active.button.setAttribute('aria-pressed','false');
+          }
+          if(active?.button===button){
+            active=null;
+            response.innerHTML='<div class="ca-note ca-guide">Toca una palabra para empezar.</div>';
+            return;
+          }
+          active={side,word,button};
+          button.classList.add('ca-picked');button.setAttribute('aria-pressed','true');
+          response.innerHTML=`<div class="ca-note ca-guide">Busca en ${side==='en'?'español':'inglés'} la pareja de “${esc(word[side==='en'?0:1])}”.</div>`;
+          return;
         }
-        if(active<0||!id.startsWith('ca-es'))return;
-        face=Number(id.slice(5));locked=true;
-        if(words[active]===spanish[face]){
-          matched.add(active);solved++;
-          if(!missed.has(active))score++;
-          if(solved===total)return finish(context(words[active]));
-        }else missed.add(active);
-        board();
+        if(active.word!==word){
+          missed.add(active.word);
+          button.classList.add('ca-mismatch');
+          response.innerHTML=`<div class="ca-note ca-retry"><b>Intenta con otra palabra de la misma columna.</b>
+            <p>La selección en amarillo sigue activa.</p><p lang="en">${esc(active.word[2])}</p></div>`;
+          return;
+        }
+        matched.add(word);solved++;
+        if(!missed.has(word))score++;
+        if(solved===total)return finish(context(word));
+        for(const b of [active.button,button]){
+          b.disabled=true;b.classList.remove('ca-picked');b.classList.add('ca-found');
+          b.removeAttribute('aria-pressed');b.insertAdjacentHTML('beforeend',icon('check'));
+        }
+        active=null;
+        find('.ca-stats').outerHTML=statsHTML();
+        response.innerHTML=`<div class="ca-note"><b>¡Bien! Elige otra pareja.</b>${context(word)}</div>`;
+        board.querySelector('button:not(:disabled)')?.focus({preventScroll:true});
       });
-      if(!study&&!locked&&active<0)find('[data-cr^="ca-en"]:not(:disabled)')?.focus({preventScroll:true});
-      if(locked||active>=0){
-        const target=locked?find('[data-cr="ca-hide"]'):find('.ca-back:not(:disabled)');
-        target?.focus({preventScroll:true});
-        if(locked)find('.ca-response').scrollIntoView({block:'nearest'});
-      }
-    }
-    board();
+    find('.ca-board').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed','false'));
+
   }
   begin();
 }
