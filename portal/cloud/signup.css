@@ -1,0 +1,29 @@
+/* Student signup on the shared classroom. All form controls inherit the
+   classroom theme, including the native dark-mode input palette. */
+#cloudForm.nf-signup{gap:12px;grid-template-columns:minmax(0,1fr)}
+.nf-signup .nf-steps{display:grid;gap:8px}
+.nf-steps>div{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:.84rem;color:var(--muted)}
+.nf-steps strong{color:var(--ink)}
+.nf-steps i{flex:1;height:4px;border-radius:4px;background:var(--line)}
+.nf-steps i:first-child,.nf-steps i.nf-current{background:var(--yellow)}
+.nf-signup label small{font-size:.8rem;font-weight:400;color:var(--muted)}
+.nf-signup input:not([type=checkbox]){padding:11px 13px;font-size:1rem}
+.nf-signup .error:not(:empty){margin:0;padding:10px 12px;background:var(--paper);border-left:3px solid var(--bad);border-radius:6px}
+.nf-sent{display:flex;align-items:center;gap:12px;padding:16px 14px;background:var(--mint);color:var(--green);border-radius:14px;font-size:.91rem}
+.nf-sent strong{display:block;overflow-wrap:anywhere}
+.nf-sent svg{width:26px;height:26px}
+.nf-signup input#cloudCode{font-size:1.55rem;text-align:center;letter-spacing:.35em;text-indent:.35em;font-weight:700;font-variant-numeric:tabular-nums;padding-block:14px}
+.nf-resend{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.nf-resend .textbtn{color:var(--ink);font-variant-numeric:tabular-nums}
+.nf-resend .textbtn:disabled{opacity:1;color:var(--muted);font-weight:400}
+@media(max-width:360px),(max-height:760px){
+  #modal:has(.nf-signup){padding:16px}
+  #modal:has(.nf-signup) .dialoghead{margin-bottom:6px}
+  #cloudForm.nf-signup{gap:9px}
+  .nf-signup .sub{line-height:1.45}
+  .nf-signup label{margin-bottom:4px}
+  .nf-resend .textbtn{font-size:.83rem}
+}
+@media(prefers-reduced-motion:reduce){
+  .nf-signup :is(input,button){transition:none;transform:none}
+}

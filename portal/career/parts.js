@@ -80,7 +80,7 @@ const partNames=new Set([...front,...rear].map(row=>row[2]).concat(sideCards({},
 function masteredParts(c){
   return [...partNames].filter(name=>c.partSkills?.[name]===3).length;
 }
-function openPartsLab({c,frame,find,action,icon,esc,shuffle,progress,toast,save,leave,leaveLabel,onLeave,onMaster,garageChoice,garagePaint,truckSVG}){
+function openPartsLab({c,frame,find,action,icon,esc,shuffle,progress,toast,save,commit,leave,leaveLabel,onLeave,onMaster,garageChoice,garagePaint,truckSVG}){
   let nfRigSeq=0;
 function nfFront(c){
   // A common teaching diagram. The painted panels, lights and roof follow the selected cab.
@@ -259,7 +259,7 @@ function nfRear(c){
   const primary='btn primary';
   const getPref=(n,a)=>Number.isInteger(n)&&a[n]?n:0;
   let view=getPref(c.partView,groups),level=getPref(c.partLevel,levels);
-  let selected=0,voice=null,deck=[],i=0,earned=0,correct=0,errors=[];
+  let selected=0,voice=null,deck=[],i=0,earned=0,correct=0,errors=[],startingCoins=0,startingXP=0;
   const data=()=>groups[view][2];
   const covered=()=>data().filter(done).length;
   const button=(id,txt,on)=>`<button type="button" data-cr="pt-${id}" aria-pressed="${on}">${txt}</button>`;
@@ -344,6 +344,7 @@ function nfRear(c){
     if(!quick&&first[2]===other[0])other.push(other.shift());
     deck=[...first.map(card=>({card,bit:1})),...other.map(card=>({card,bit:2}))];
     i=correct=earned=0;errors=[];
+    startingCoins=c.coins;startingXP=c.xp;
     turn();
   }
   function turn(){
@@ -363,7 +364,7 @@ function nfRear(c){
       <h2 lang="en">${esc(description)}</h2>${!level?`<p>${esc(name?card.es:'Toca el punto que corresponde a '+card.es+'.')}</p>`:`<details><summary>Pista</summary>${esc(card.hint)}</details>`}</div>`;
     page(`<div class="cr-row"><h1>${levels[level]} · ${i+1} de ${deck.length}</h1>${action('pt-home','Volver a explorar','textbtn')}</div>${progress(i,deck.length)}
       <div class="pt-cols pt-test"><div class="pt-display">${diagram(name?[card]:choices,name?'name':'choose')}</div>
-      <section class="pt-card">${prompt}<div class="pt-work">${name?choices.map((v,n)=>action('pt-answer'+n,`<b>${'ABCD'[n]}</b><span lang="en">${esc(v.en)}</span>`,'pt-choice')).join(''):`<p>Toca una letra sobre el camión.</p><div class="pt-letters">${choices.map((_,n)=>action('pt-answer'+n,'ABCD'[n],'btn outline')).join('')}</div>`}</div></section></div>`,id=>{
+      <section class="pt-card">${prompt}<div class="pt-work">${name?choices.map((v,n)=>action('pt-answer'+n,`<b>${'ABCD'[n]}</b><span lang="en">${esc(v.en)}</span>`,'pt-choice')).join(''):`<p>Toca una letra sobre el camión.</p><div class="pt-letters">${choices.map((_,n)=>action('pt-answer'+n,'ABCD'[n],'btn outline')).join('')}</div>`}</div></section></div>`,async id=>{
       if(id==='pt-read'||id==='pt-phrase')return speak(id==='pt-phrase'?card.example:description);
       if(graded){if(id==='pt-next'){i++;turn()}return}
       if(!id.startsWith('pt-answer'))return;
@@ -375,9 +376,21 @@ function nfRear(c){
       if(ok){
         correct++;
         const before=flags(card);
-        c.partSkills={...c.partSkills,[card.en]:before|bit};
-        if(before!==3&&done(card)){reward=onMaster();earned++}
-        save();
+        if(commit){
+          if(!(before&bit)){
+            const oldCoins=c.coins,oldXP=c.xp;
+            const pair=name?{prompt:card.es,answer:answer.en}:{prompt:card.en,answer:answer.es};
+            if(!await commit({type:'part',bit,...pair}))return;
+            if(done(card)){
+              reward=`Pieza dominada · +${c.xp-oldXP} XP y +${c.coins-oldCoins} monedas`;
+              earned++;
+            }
+          }
+        }else{
+          c.partSkills={...c.partSkills,[card.en]:before|bit};
+          if(before!==3&&done(card)){reward=onMaster();earned++}
+          save();
+        }
       }else errors.push(card);
       if(!name)find('.pt-display').innerHTML=diagram(choices,'solution',card,ok?null:answer);
       const box=find('.pt-work');
@@ -391,11 +404,13 @@ function nfRear(c){
   }
   function finish(){
     const misses=[...new Set(errors)],quick=deck.length===2;
+    // The weekly prize may be credited during this very round.
+    const coins=c.coins-startingCoins,xp=c.xp-startingXP;
     const next=quick?data().findIndex(card=>!done(card)&&card!==deck[0].card):-1;
     const retry=quick&&!done(deck[0].card);
     const again=quick?(retry?'Reintentar esta pieza':next>=0?'Siguiente pieza':'Repetir esta pieza'):'Otra ronda';
     page(`<section class="pt-card pt-complete"><span class="eyebrow">Taller · ${groups[view][0]}</span><h1>${correct} de ${deck.length} aciertos</h1>
-      <p>${earned?'Dominaste '+earned+(earned===1?' pieza nueva.':' piezas nuevas.')+' +'+earned*5+' monedas y +'+earned*5+' XP.':deck.every(({card})=>done(card))?'Ya dominaste esta selección. Puedes repasar sin perder tu avance.':'Ya se guardaron tus aciertos. Puedes volver a intentarlo cuando quieras.'}</p>
+      <p>${earned?'Dominaste '+earned+(earned===1?' pieza nueva.':' piezas nuevas.')+' +'+coins+' monedas y +'+xp+' XP.'+(coins>xp?' Incluye el bono semanal.':''):deck.every(({card})=>done(card))?'Ya dominaste esta selección. Puedes repasar sin perder tu avance.':'Ya se guardaron tus aciertos. Puedes volver a intentarlo cuando quieras.'}</p>
       <strong>${covered()} de ${data().length} dominadas en esta vista</strong>${progress(covered(),data().length)}
       ${misses.length?`<h2>Para repasar</h2>${misses.map(card=>`<p lang="en"><b>${esc(card.en)}</b> · <span lang="es">${esc(card.es)}</span></p>`).join('')}`:''}
       <div class="actions">${action('pt-go',again,primary)}${action('pt-home','Explorar piezas')}${action('pt-return',leaveLabel)}</div></section>`,id=>{

@@ -448,7 +448,7 @@ const Vault = (() => {
 
 // Capa independiente del HTML que Muse exporta. Si el formato cambia,
 // conservamos la página original. El acceso compartido sigue siendo local.
-if (new URLSearchParams(location.search).get('clasico')==='1') return;
+if (!document.documentElement.hasAttribute('data-nf-pilot')&&new URLSearchParams(location.search).get('clasico')==='1') return;
 const css=document.getElementById('nf-style');
 if(!css || !window.HTMLDialogElement?.prototype.showModal || !window.crypto?.subtle ||
    !Array.isArray(window.GRUPOS)|| !window.LIBROS||!window.EXAMENES) return;
@@ -462,12 +462,13 @@ if(!css.sheet){
 try{ if(!css.sheet?.cssRules?.length)return }catch{return}
 if(window.activo>=0||document.querySelector('#acceso-clave')?.value)return;
 const groups=window.GRUPOS;
+const pilot=document.documentElement.hasAttribute('data-nf-pilot');
 const getId=u=>String(u).match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)(?:[/?#]|$)/)?.[1];
 const photo=Array.from(document.querySelectorAll('style')).map(x=>x.textContent.match(/data:image\/webp;base64,[A-Za-z0-9+/=]+/)?.[0]).find(Boolean);
 const wa=String(window.cablearExamen).match(/https:\/\/wa\.me\/(\d{10,15})\?text=/)?.[1];
 const lessons=g=>[...g.grabaciones,...(g.grabacionesGrupo1||[])];
 const validRow=q=>Array.isArray(q)&&q.length===5&&q.every(o=>typeof o==='string'&&o.trim())&&new Set(q.slice(1).map(o=>o.trim())).size===4;
-if(!photo||!wa||!groups.length||!groups.every(g=>g.id && g.clave && Array.isArray(g.grabaciones) &&
+if(!photo||(!pilot&&(!wa||!groups.length))||!groups.every(g=>g.id && g.clave && Array.isArray(g.grabaciones) &&
  lessons(g).length && lessons(g).every(r=>r.f&&r.t&&getId(r.u)&&r.n&&(!r.partes||r.partes.every(p=>getId(p.u)))&&
  (!window.LIBROS[getId(r.u)]||/^[\w-]+$/.test(window.LIBROS[getId(r.u)])))))return;
 const hashData=async x=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(x))))));
@@ -755,11 +756,11 @@ const revisions={
     "answer": 2
   }
 };
-async function catalog(g){
+async function catalog(g,books=window.LIBROS,exams=window.EXAMENES){
   const sessions=await Promise.all(lessons(g).map(async r=>{
-    const id=getId(r.u),book=window.LIBROS[id]||null;
+    const id=getId(r.u),book=books[id]||null;
     const parts=(r.partes||[{u:r.u,etiqueta:'Clase completa'}]).map(p=>({id:getId(p.u),name:p.etiqueta}));
-    const bank=window.EXAMENES[id]||[];
+    const bank=exams[id]||[];
     const special68=g.id==='g3'&&r.n===68&&await hashData(id)==='oGxee8DnKl74sME2edrZgv9jWZmDrvp801CFVP3TJtY=';
     const guide=special68?guide68:g.id==='g4'&&r.f.startsWith('11 dic 2026')&&r.t.includes('How Much')?guide29:null;
     const quiz=special68?exam68:(await Promise.all(bank.filter(validRow).map(async row=>{
@@ -771,7 +772,7 @@ async function catalog(g){
     return {id,n:r.n,t:r.t,f:r.f,legacy:!!g.grabacionesGrupo1?.includes(r),parts,book,quiz,
       edition:await hashData(quiz),guide,route:g.id==='g4'&&r.f.startsWith('3 dic 2026')&&r.t.includes('WH Questions')};
   }));
-  return {id:g.id,nombre:g.nombre,nivel:g.nivel,wa,sessions};
+  return {id:g.id,nombre:g.nombre,nivel:g.nivel,wa:pilot?null:wa,sessions};
 }
 const mount=document.createElement('div');
 mount.innerHTML='<div id="root"></div><dialog id="modal" aria-labelledby="modalTitle"></dialog><div id="feedback" role="status" aria-live="polite"></div>';
@@ -782,6 +783,7 @@ const paths={
  cap:'m2 8 10-5 10 5-10 5z M6 10v6q6 5 12 0v-6 M22 8v7',
  exam:'M8 5H5v16h14V5h-3 M9 3h6v4H9z M8 14l3 3 5-6',
  user:'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21a8 7 0 0 1 16 0',
+ devices:'M16 11V4H2v13h10M5 20h6M8 17v3 M15 10h7v11h-7z M18 18h1',
  play:'M6 4v16l13-8z',arrow:'M4 12h16m-7-7 7 7-7 7',next:'m9 5 7 7-7 7',back:'M20 12H4m7-7-7 7 7 7',
  exit:'M10 3H4v18h6 M9 12h12m-5-5 5 5-5 5',
  pin:'M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0 M15 10a3 3 0 1 1-6 0 3 3 0 0 1 6 0',
@@ -815,11 +817,16 @@ function toast(msg){
   toastTimer=setTimeout(()=>{$('#feedback').textContent=''},4200);
 }
 let pending=0;
+function profileSaveMessage(){
+  return saveError||(pending?'Guardando los cambios…':profile?.cloud?'Tus apuntes y viajes se guardan en tu cuenta.':'El avance se conserva en este navegador. Si borras sus datos, pierdes el perfil.');
+}
 function syncStatus(){
+  const openProfile=$('#profileSaveStatus');
+  if(openProfile&&profile)openProfile.textContent=profileSaveMessage();
   const note=$('#saveError');
   if(note){note.hidden=!saveError;note.innerHTML=saveError?esc(saveError)+' '+btn('saveAgain','Reintentar guardado','textbtn'):''}
   const stamp=$('#savedStatus');
-  if(stamp)stamp.textContent=!profile?'':saveError?'Hay cambios pendientes de guardar.':pending?'Guardando…':'Guardado en este navegador.';
+  if(stamp)stamp.textContent=!profile?'':saveError?'Hay cambios pendientes de guardar.':pending?'Guardando…':profile.cloud?'Guardado en tu cuenta.':'Guardado en este navegador.';
 }
 function record(){
   if(!profile)return;
@@ -968,7 +975,7 @@ function speaker(text,slow=false,button=null){
   stopVoice();
   const clip=voiceIDs[text];
   if(!clip){toast('No se encontró esta frase. Vuelve a abrir el aula.');return}
-  const src='./portal/audio/'+clip+'.mp3?v=2';
+  const src=(pilot?'https://northfrontlanguagegroup.github.io/materiales/':'./')+'portal/audio/'+clip+'.mp3?v=2';
   const player=new Audio();
   const owner=channel={player,button};
   let fallbackShown=false;
@@ -1005,9 +1012,92 @@ function setPage(html,focus=true){
 function modalBox(title,content){
   modal.innerHTML=`<div class="dialoghead"><h2 id="modalTitle">${esc(title)}</h2>${btn('close',icon('x'),'circle','','aria-label="Cerrar ventana"')}</div>${content}`;
   if(!modal.open)modal.showModal();
+  modal.scrollTop=0;
 }
 modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()});
-let activeDevice=null;
+let activeDevice=null,cloud=null,cloudLoader=null;
+// A late SDK must not replace a student's open class, notes or login form.
+const livePage=!pilot&&css.hasAttribute('data-nf-live')&&location.origin==='https://northfrontlanguagegroup.github.io'&&
+  /^\/materiales\/(?:index\.html)?$/.test(location.pathname);
+const sharedGroup=()=>['g2','g3','g4','av'].includes(group?.id);
+const onlineGroup=()=>cloud?.live&&sharedGroup();
+const adminAvailable=()=>profile?.cloud&&profile.admin&&(pilot||cloud?.live);
+let loadingAccount=true;
+function connectionNotice(){
+  if(!livePage||cloud)return '';
+  return loadingAccount?'<p class="nf-connection small" role="status">Conectando con las cuentas de NorthFront…</p>':
+    `<div class="nf-connection small" role="status">No se pudo conectar con los perfiles en línea. ${btn('accountRetry','Reintentar','textbtn')}</div>`;
+}
+function groupAccount(){
+  if(profile||pilot||!sharedGroup())return '';
+  if(!onlineGroup())return connectionNotice();
+  return `<section class="nf-join" aria-label="Perfil de alumno">
+    <span class="nf-join-icon">${icon('devices')}</span>
+    <div><strong>Guarda tu avance en NorthFront</strong><p class="sub">Continúa tus clases y viajes desde tu celular o computadora.</p></div>
+    <div class="nf-join-actions">${btn('onlineCreate','Crear perfil','btn solid')}${btn('cloud','Ya tengo cuenta','textbtn')}</div></section>`;
+}
+function refreshAccess(){
+  const gate=$('#nf-gate-account'),join=$('#nf-group-account');
+  if(gate)gate.innerHTML=cloudButton();
+  if(join)join.innerHTML=groupAccount();
+  if(modal.open&&$('#nf-connect-profile'))profileView();
+}
+function pilotAccess(){
+  const gate=$('.gateBox');
+  if(!pilot||!gate||group)return;
+  gate.innerHTML=`<div class="eyebrow">Aula privada · NorthFront</div>
+    <h1>Tu cuenta NorthFront</h1>
+    <p class="muted">Guarda tus apuntes, favoritos y viajes. Entra con el mismo correo para continuar en otro dispositivo.</p>
+    <div class="nf-entry-buttons">${cloud?
+      btn('cloud','Entrar con mi correo','btn primary full','','id="cloudEntry"')+btn('pilotNew','Crear mi cuenta','btn outline full')+
+      btn('pilotForgot','Olvidé mi contraseña','textbtn full'):
+      '<p role="status">Conectando con el aula…</p>'}</div>
+    <div class="gateFoot">${icon('lock','small')}Prueba por invitación · Tus datos del aula actual se conservan.</div>`;
+}
+function cloudButton(){
+  if(!cloud)return connectionNotice();
+  if(cloud.live&&group&&!sharedGroup())return '';
+  return btn('cloud','Entrar con mi correo','btn outline full','','id="cloudEntry"');
+}
+async function setupCloud(){
+  if(!cloudLoader){
+    const src=new URL(document.querySelector('script[src*="portal/aula.js"]').src);
+    cloudLoader=import(new URL('cloud/access.js'+src.search,src).href).then(module=>module.connect({
+      modal,modalBox,btn,blank,active:()=>!profile,
+      isGroupKey:pass=>groups.some(g=>g.clave===pass.trim()),
+      expire(){
+        if(!profile?.cloud)return;
+        profile.stop();void cloud?.quit();login();toast('Tu sesión cambió o terminó. Vuelve a entrar con tu correo.');
+      },
+      async accept(account){
+        const seq=epoch;
+        const form=modal.open?modal.querySelector('#cloudForm'):null;
+        // Only the server issues the teacher flag. Pages continues to use
+        // today's Muse export, including updates since the pilot snapshot.
+        const room=pilot||cloud?.live?await account.classroom():null;
+        const materials=pilot?room:null;
+        const target=pilot?materials?.group:groups.find(g=>g.id===account.group);
+        if(!target||target.id!==account.group||!target.grabaciones?.length)throw Error('NF_ENROLLMENT');
+        const found=await catalog(target,materials?.books,materials?.exams);
+        if(profile||seq!==epoch||(form&&(!modal.open||!form.isConnected)))throw Error('NF_SESSION');
+        profile=account;group=found;state=account.data;current=run=summary=null;epoch++;
+        query=saveError='';view='lessons';onlyStars=false;scrollList=0;
+        modal.close();home();watchUpdates();
+        if(account.admin&&location.hash==='#alumnos')void openAdmin();
+      }
+    }));
+  }
+  cloud=await cloudLoader;
+  loadingAccount=false;
+  if(pilot&&!cloud)throw Error('NF_CONFIG');
+  pilotAccess();
+}
+async function leaveAccount(){
+  if(!profile?.cloud)return;
+  profile.stop();modal.close();
+  setPage('<main class="wrap main"><p role="status">Cerrando sesión…</p></main>');
+  await cloud.quit();
+}
 function guardPage(){
   // Use a single navigation entry. Do not add history for every answer.
   try{if(!history.state?.nfInside)history.pushState({nfInside:true},'')}catch{}
@@ -1032,11 +1122,34 @@ async function setRemember(account,enabled,isActive){
   }catch{return false}
 }
 async function initialScreen(){
-  const token=Vault.consent();
+  const token=pilot?null:Vault.consent();
+  if(profile?.cloud)profile.stop();
   login();
-  if(mailAvailable&&new URLSearchParams(location.search).get('prueba')==='correo')return deliveryCheck();
-  if(!token)return;
+  if(!pilot&&mailAvailable&&new URLSearchParams(location.search).get('prueba')==='correo')return deliveryCheck();
   const seq=epoch;
+  try{
+    await setupCloud();
+    if(epoch!==seq||group){refreshAccess();return}
+    if(cloud){
+      if(await cloud.resume(()=>epoch===seq&&!group))return;
+      if(epoch!==seq||group)return;
+    }
+    refreshAccess();
+  }catch{
+    loadingAccount=false;
+    if(!cloud)cloudLoader=null;
+    if(epoch!==seq||group){refreshAccess();return}
+    if(pilot&&!cloud){
+      const box=$('.nf-entry-buttons');
+      if(box)box.innerHTML='<p class="error" role="alert">No se pudo iniciar el acceso. Revisa tu conexión.</p>'+btn('pilotRetry','Volver a intentar','btn primary full');
+      return;
+    }
+    if(cloud){
+      login();toast('Revisa tu acceso en línea y vuelve a entrar con tu correo.');return;
+    }
+    refreshAccess();
+  }
+  if(!token||epoch!==seq||group||(cloud?.live&&location.hash==='#alumnos'))return;
   setPage('<main tabindex="-1" class="wrap main"><p class="loading" role="status">Abriendo tu perfil…</p></main>');
   try{
     const result=await Vault.resume(groups,token);
@@ -1097,27 +1210,29 @@ function login(){
   </section><section class="gate"><div class="gateBox">
    <div class="eyebrow">Área del alumno</div>
    <h1>Entra a tu grupo</h1>
-   <p class="muted">Repasa tus clases, practica inglés en la cabina de voz y prepara tu próximo examen.</p>
+   <p class="muted">${livePage||cloud?.live?'Si es tu primera vez, entra con la contraseña de tu grupo y elige «Crear perfil». Si ya tienes cuenta, entra con tu correo.':'Repasa tus clases, practica inglés en la cabina de voz y prepara tu próximo examen.'}</p>
    <form id="access"><label for="groupKey">Contraseña del grupo</label>
    <div class="pass"><input type="password" id="groupKey" autocomplete="off" autocapitalize="off" spellcheck="false" required placeholder="Escribe tu contraseña" maxlength="150">
    </div><label class="reveal" for="showPassword"><input type="checkbox" id="showPassword">Mostrar contraseña</label>
    <div class="error" role="alert"></div><button class="btn primary full" type="submit">Entrar al aula ${icon('arrow')}</button></form>
+   <div id="nf-gate-account">${cloudButton()}</div>
    <div class="gateFoot">${icon('lock','small')}Si olvidaste tu contraseña, pídesela al profesor.</div>
   <a href="?clasico=1" class="classic">Abrir vista clásica</a></div></section></main>`);
+  pilotAccess();
 }
 function shell(inner){
   const label=state.name||'Mi perfil';
   return `<header class="top"><div class="wrap bar">
     ${btn('home',logo,'','','aria-label="NorthFront, inicio del grupo"')}
     <div class="label grow">${esc(group.nombre)} · ${esc(group.nivel)}</div>
-    <div class="end">${btn('profile',`<span class="avatar">${state.name?esc(state.name.slice(0,1)):icon('user')}</span><span>${esc(label)}</span>`,'user')}
+    <div class="end">${btn('profile',`<span class="avatar">${profile?.cloud?cloud.badge(profile.badge):state.name?esc(state.name.slice(0,1)):icon('user')}</span><span>${esc(label)}</span>`,'user')}
     ${btn('exit',icon('exit'),'circle','','title="Salir del grupo" aria-label="Salir del grupo"')}</div>
   </div></header>
   <main class="wrap main" tabindex="-1"><div id="saveError" class="notice" role="alert" ${saveError?'':'hidden'}>${esc(saveError)}</div>${inner}</main>
   <footer class="wrap footer"><span>Su trabajo cruza la frontera. Su inglés también puede.</span>${btn('exit',icon('exit','small')+'Cambiar de grupo','textbtn')}</footer>`;
 }
 function enter(g){
-  group=g;view='lessons';state=blank();query='';onlyStars=false;scrollList=0;
+  epoch++;group=g;view='lessons';state=blank();query='';onlyStars=false;scrollList=0;
   home();
 }
 function split(s){const [en,...es]=s.t.split(/ (?:\/|—) /);return [en,es.join(' · ')]}
@@ -2043,13 +2158,37 @@ function rows(){
       ${view==='lessons'?tags(s):'<span class="openKind">'+icon(view==='books'?'book':'exam')+(view==='books'?'Ver material':'Ver examen')+icon('next')+'</span>'}</button>${mark(s)}</div>`;
   }).join('');
 }
+function showClassroom(){
+  history.replaceState(history.state,'',location.pathname+location.search);
+  home();
+}
+async function openAdmin(){
+  if(!adminAvailable()||!group||current||liveLab)return;
+  const owner=profile;
+  if(!document.querySelector('#nf-admin-style')){
+    const style=document.createElement('link');
+    style.rel='stylesheet';style.id='nf-admin-style';style.href='./portal/cloud/admin.css';document.head.append(style);
+  }
+  try{
+    const {startAdmin}=await import('./cloud/admin.js');
+    if(owner!==profile||current||liveLab||modal.open)return;
+    history.replaceState(history.state,'',location.pathname+location.search+'#alumnos');
+    setPage(`<header class="top"><div class="wrap bar">
+      ${btn('adminHome',logo,'','','aria-label="NorthFront, volver al aula"')}
+      <div class="label grow">Administración</div>
+      <div class="end">${btn('adminHome','Mi aula','textbtn')}${btn('exit',icon('exit'),'circle','','aria-label="Cerrar sesión"')}</div>
+    </div></header><main id="nf-admin" class="wrap" tabindex="-1"></main>`);
+    const node=$('#nf-admin');
+    startAdmin({node,owner,modal,modalBox,esc,active:()=>profile===owner&&node.isConnected});
+  }catch{toast('No se pudo cargar el panel. Vuelve a intentarlo.')}
+}
 function home(restore=false){
   guardPage();
   liveLab=null;
   current=run=summary=null;
   const list=group.sessions,s=list.find(x=>x.id===state.recent)||list[0], [en,es]=split(s);
   const nav=[['lessons','Sesiones','list',list.length],['books','Materiales','book',list.filter(x=>x.book||x.guide).length],['exams','Exámenes','exam',list.filter(x=>x.quiz.length).length]];
-  setPage(shell(`${changesNotice()}<section class="banner">
+  setPage(shell(`${adminAvailable()?'<section class="nf-teacher"><span>'+icon('cap')+' Acceso de profesor</span>'+btn('admin','Administrar alumnos','btn solid')+'</section>':''}<div id="nf-group-account">${groupAccount()}</div>${changesNotice()}<section class="banner">
     <div class="eyebrow">${esc(group.nombre)} · Sesión ${s.n} · ${esc(date(s).split(' · ')[0])}</div>
     <h1>${esc(en)}</h1>${es?'<p class="desc">'+esc(es)+'</p>':''}
     <div class="actions">${btn('resume',(state.drafts[s.id]?'Continuar examen':state.recent?'Continuar sesión':'Abrir sesión')+icon('arrow'),'btn primary',s.n)}
@@ -2093,8 +2232,9 @@ function notes(){
   const existing=state.notes?.[current.id]||'';
   modalBox('Mis apuntes',`<div class="stack"><div><strong>Sesión ${current.n}</strong><p class="sub">Escribe la frase que quieres practicar o una duda para tu profesor.</p></div>
     <textarea maxlength="1200" id="notes" rows="6" aria-label="Notas de la sesión" placeholder="Escribe aquí…">${esc(existing)}</textarea>
-    <p class="sub">${profile?'Se guardan en tu perfil de este navegador.':'Si sales del grupo, los apuntes se pierden. Crea un perfil para conservarlos.'}</p>
-    ${btn('saveNotes','Guardar apuntes','btn primary')}</div>`);
+    <p class="sub">${profile?.cloud?'Se guardan en tu cuenta NorthFront.':profile?'Se guardan en tu perfil de este navegador.':'Son temporales. Descarga tus apuntes antes de cambiar de perfil, salir del grupo o recargar la página.'}</p>
+    ${btn('saveNotes',profile?'Guardar apuntes':'Guardar durante esta visita','btn primary')}
+    ${profile?'':btn('exportNotes',icon('down')+'Descargar mis apuntes','btn outline')}</div>`);
   $('#notes').focus();
 }
 function detail(){
@@ -2132,7 +2272,7 @@ function iframe(id,title,book=false){
 function guided(){
   if(current.guide===guide68)return reader68();
   const guide=current.guide,l=guide.sections[lesson],total=guide.sections.length;
-  const pocket='./portal/how-much.pdf';
+  const pocket=(pilot?'https://northfrontlanguagegroup.github.io/materiales/':'./')+'portal/how-much.pdf';
   return `<article class="panel stack">
    <div class="lessonTop"><span class="boxicon">${icon('book')}</span><div class="grow"><h2>Guía interactiva</h2><small class="muted">Parte ${lesson+1} de ${total} · Libro original, pág. ${l.page}</small></div></div>
    ${progress(lesson+1,total)}
@@ -2609,7 +2749,7 @@ function reader68(){
  return `<article class="nf68book">
   <div class="nf68tools">
    <details><summary>${icon('list')} Índice · ${lesson+1}/${total}</summary><div class="nf68index">${directory}</div></details>
-   <a href="./portal/g3-s68.pdf" download="NorthFront-G3-68-Libro.pdf" class="nf68download">${icon('down')}Libro PDF</a>
+   <a href="${pilot?'https://northfrontlanguagegroup.github.io/materiales/':'./'}portal/g3-s68.pdf"  download="NorthFront-G3-68-Libro.pdf" class="nf68download">${icon('down')}Libro PDF</a>
   </div>
   <div class="nf68track" aria-label="Página ${lesson+1} de ${total}"><span style="width:${(lesson+1)*100/total}%"></span></div>
   <div class="nf68spread">
@@ -2808,33 +2948,81 @@ async function mailVerify(details,link,alias=''){
   };
   await send();
 }
-function profileView(create=false){
+const guestNotes=()=>!profile&&group&&Object.keys(state.notes||{}).length>0;
+function guestWarning(action){
+  if(profile||!group||!['onlineCreate','cloud','openLocal','exit'].includes(action))return false;
+  const notes=guestNotes();
+  if(!notes&&(!onlineGroup()||action==='exit'||!state.stars.length&&!state.done.length))return false;
+  modalBox('Tu avance de invitado',`<div class="stack">
+    <p>Las marcas${notes?' y los apuntes':''} de esta visita son temporales. Se perderán al salir del grupo o cambiar de perfil.</p>
+    ${notes?btn('exportNotes',icon('down')+'Descargar mis apuntes','btn primary full'):''}
+    ${btn('close','Seguir como invitado','btn outline full')}
+    ${btn('guestContinue',action==='exit'?'Salir sin guardar':'Continuar sin copiar mi avance','textbtn full',action)}
+  </div>`);
+  return true;
+}
+function localUpgrade(){
+  if(!onlineGroup()||!profile||profile.cloud)return;
+  const verified=state.recoveryEmail;
+  modalBox('Usa tu avance en otros equipos',`<div class="stack">
+    <p>Tu perfil <strong>${esc(state.name)}</strong> y su avance se conservarán en este navegador.</p>
+    ${verified?`<p>Abre tu cuenta de ${esc(group.nombre)} con el mismo correo verificado, <strong class="nf-address">${esc(verified)}</strong>.</p>
+      <p class="nf-device sub">Entra a <strong>Mi perfil</strong>, abre <strong>Mi cuenta y dispositivos</strong> y elige <strong>Copiar desde mi perfil local</strong>. Necesitarás tu alias y contraseña de este navegador.</p>
+      <p class="sub">Tú confirmas la copia de apuntes, marcas y exámenes compatibles. Los viajes, saldos y borradores anteriores se quedan aquí.</p>
+      ${btn('leaveLocal','Cerrar perfil local y crear cuenta','btn primary full','new')}
+      ${btn('leaveLocal','Cerrar perfil local y entrar con correo','btn outline full','login')}`:
+      `<p>Para copiar tus apuntes, marcas y exámenes, primero verifica tu correo en el perfil local. Después vuelve a esta opción para continuar con el mismo correo.</p>
+       ${mailAvailable?btn('mailLink','Vincular mi correo','btn primary full'):'<p class="sub">La verificación local por correo no está disponible en este momento.</p>'}`}
+    ${btn('profile','Volver a Mi perfil','textbtn full')}
+  </div>`);
+}
+function closeLocal(){
+  if(saveError||pending){modal.close();toast(saveError||'Guardando…');return false}
+  signOutDevice();epoch++;state=blank();profile=null;onlyStars=false;query=saveError='';view='lessons';home();
+  return true;
+}
+function profileView(create=false,local=false){
   if(profile){
     const count=group.sessions.filter(s=>state.results[s.id]).length;
     const done=group.sessions.filter(s=>state.done.includes(s.id)).length;
     modalBox('Mi perfil',`<div class="stack"><div><h3>${esc(state.name)}</h3><p class="sub">${esc(group.nombre)} · ${esc(group.nivel)}</p></div>
      <div class="stats"><div><strong>${done}</strong>Estudiadas</div><div><strong>${state.stars.length}</strong>Guardadas</div><div><strong>${count}</strong>Exámenes</div></div>
      ${progress(done,group.sessions.length)}
-     ${mailInfo()}
+     ${profile.cloud?`<section class="nf-id"><div>${cloud.badge(profile.badge)}<span><small>Correo confirmado</small><strong>${esc(profile.email)}</strong></span></div>
+      <div class="nf-credit"><span>${Number(state.career?.trips)||0} viajes</span><span>${Number(state.career?.xp)||0} XP</span><span>${Number(state.career?.coins)||0} monedas</span></div></section>
+      ${btn('manageCloud','Mi cuenta y dispositivos','btn solid full')}`:
+      (onlineGroup()?btn('linkCloud',icon('devices')+'Usar mi avance en otros equipos','btn solid full'):'')+mailInfo()}
      <div class="checklist">${group.sessions.filter(s=>state.results[s.id]||state.drafts[s.id]).map(s=>btn('result',`Sesión ${s.n}<span>${state.drafts[s.id]?'Continuar':state.results[s.id].best+'/100'} →</span>`,'',s.n)).join('')}</div>
-     <p class="sub">${saveError?esc(saveError):pending?'Guardando los cambios…':'El avance se conserva en este navegador. Si borras sus datos, pierdes el perfil.'}</p>
-     ${rememberBox()}
-     ${btn('getRecovery','Crear código de recuperación','btn outline full')}
+     <p class="sub" id="profileSaveStatus" role="status">${esc(profileSaveMessage())}</p>
+     ${profile.cloud?'<p class="tiny muted">'+(profile.remember?'Sesión de hasta 30 días.':'Se pedirá tu contraseña al volver.')+'</p>':rememberBox()+btn('getRecovery','Crear código de recuperación','btn outline full')}
      ${btn('myNotes',icon('book')+'Mis apuntes','btn outline full')}
     ${btn('stars','Ver mis guardadas','btn outline full') }
-     ${btn('signout',icon('exit')+'Cerrar mi perfil','btn solid full')}</div>`);
+     ${btn(profile.cloud?'exit':'signout',icon('exit')+(profile.cloud?'Cerrar sesión':'Cerrar mi perfil'),'btn outline full')}</div>`);
     return;
   }
-  modalBox('Mi perfil',`<div class="stack">
-    <p class="sub">Tu avance se guarda solo en este navegador.</p>
-    <div class="chooser">${btn('auth','Entrar',create?'':'active','access',`aria-pressed="${!create}"`)}${btn('auth','Crear perfil',create?'active':'','create',`aria-pressed="${create}"`)}</div>
+  const available=onlineGroup(),live=available||(livePage&&sharedGroup()&&!cloud);
+  if(live&&!local){
+    modalBox('Mi perfil',`<div class="stack" ${available?'':'id="nf-connect-profile"'}>
+      <div class="nf-account-intro"><span class="nf-join-icon">${icon('devices')}</span>
+        <div><strong>${esc(group.nombre)} · NorthFront</strong><p class="sub">Guarda apuntes, exámenes y viajes. Entra con tu correo desde cualquier equipo.</p></div>
+      </div>
+      ${available?btn('onlineCreate','Crear perfil'+icon('arrow'),'btn primary full')+cloudButton():connectionNotice()}
+      <div class="nf-local-choice"><p class="sub">¿Ya usabas un alias en este navegador?</p>
+        ${btn('openLocal','Abrir mi perfil local','textbtn full')}</div>
+    </div>`);
+    return;
+  }
+  modalBox(live?'Perfil local':'Mi perfil',`<div class="stack">
+    ${live?btn('profile','Volver a los perfiles en línea','textbtn left'):cloudButton()}
+    <p class="sub">${cloud&&!live?'Perfil local · ':''}Tu avance se guarda solo en este navegador.</p>
+    <div class="chooser">${btn('auth','Entrar',create?'':'active','access',`aria-pressed="${!create}"`)}${btn('auth',live?'Crear solo aquí':'Crear perfil',create?'active':'','create',`aria-pressed="${create}"`)}</div>
     <form id="profileForm" class="stack" data-new="${create}">
      <div><label for="alias">Tu alias</label><input id="alias" placeholder="Nombre o apodo" autocomplete="username" minlength="2" maxlength="28" required></div>
      ${create&&mailAvailable?mailInput(true):''}
      <div><label for="personal">Contraseña personal</label><input id="personal" placeholder="Mínimo 8 caracteres" type="password" autocomplete="${create?'new':'current'}-password" minlength="8" maxlength="128" required></div>
      ${create?'<div><label for="again">Repite la contraseña</label><input id="again" type="password" autocomplete="new-password" required></div><p class="tiny muted">Elige una contraseña distinta a la del grupo.</p>':''}
      ${showPersonal(create)}${rememberBox()}
-     <div class="error" role="alert"></div><button class="btn primary" type="submit">${create?'Guardar mi perfil':'Entrar a mi perfil'}</button>
+     <div class="error" role="alert"></div><button class="btn primary" type="submit">${create?(live?'Guardar solo en este navegador':'Guardar mi perfil'):'Entrar a mi perfil'}</button>
     </form>
     ${!create&&mailAvailable?btn('mailRecover','Olvidé mi contraseña · Recuperar por correo','btn outline full'):''}
     ${create?'':btn('recover','Tengo un código de recuperación','textbtn')}
@@ -3086,17 +3274,59 @@ document.addEventListener('submit',async e=>{
 document.addEventListener('click',async e=>{
   const el=e.target.closest('button[data-act]');
   if(!el||el.disabled)return;
-  const v=el.dataset.value,i=Number(v),a=el.dataset.act;
+  const v=el.dataset.value,i=Number(v);
+  let a=el.dataset.act;
+  if(a==='guestContinue')a=v;
+  else if(guestWarning(a))return;
   if(a==='close'){modal.close();return}
+  if(a==='accountRetry'&&!cloud&&!loadingAccount){
+    loadingAccount=true;refreshAccess();
+    try{await setupCloud()}catch{cloudLoader=null;loadingAccount=false}
+    refreshAccess();return;
+  }
+  if(a==='pilotRetry'&&pilot&&!profile){await initialScreen();return}
+  if(pilot&&cloud&&!profile&&(a==='pilotNew'||a==='pilotForgot')){cloud.form(a==='pilotNew'?'new':'forgot');return}
+  if(a==='manageCloud'&&profile?.cloud){
+    const owner=profile;
+    cloud.accountPanel({modal,modalBox,btn,esc,group,owner,
+      active:()=>profile===owner&&modal.open, ready:()=>!pending&&!saveError,
+      openLocal:(name,pass)=>Vault.open(group.id,name,pass,false),
+      refresh(){
+        if(profile!==owner)return;
+        const node=$('header [data-act=profile]');
+        if(node){node.querySelector('.avatar').innerHTML=cloud.badge(owner.badge);node.lastElementChild.textContent=owner.data.name}
+        if(!current&&!liveLab&&$('#list'))$('#list').innerHTML=rows();
+      },
+      back:()=>profileView(), allowLocal:!pilot});
+    return;
+  }
+  if(a==='cloud'&&cloud&&!profile){cloud.form('login',group?.id);return}
   if(!group)return;
   switch(a){
+    case 'onlineCreate':if(onlineGroup()&&!profile)cloud.form('new',group.id);break;
+    case 'openLocal':if(!profile)profileView(false,true);break;
+    case 'linkCloud':localUpgrade();break;
+    case 'leaveLocal':{
+      const address=state.recoveryEmail;
+      if(profile&&!profile.cloud&&onlineGroup()&&address&&closeLocal())cloud.form(v,group.id,address);
+      break;
+    }
+    case 'admin':void openAdmin();break;
+    case 'adminHome':showClassroom();break;
     case 'route':goLab('route');break;
     case 'life':if(group.id==='av')goLab('life');break;
     case 'career':goLab('career');break;
     case 'mission':if(training())goLab('mission');break;
     case 'labExit':exitLab();break;
     case 'remedial':remediation();break;
-    case 'seenUpdates':if(profile){state.publications=releases();record();home(true)}break;
+    case 'seenUpdates':
+      if(profile){
+        el.disabled=true;state.publications=releases();
+        // Keep the notice visible until its acknowledgement is actually saved.
+        if(await record())el.closest('.nf-news')?.remove();
+        else el.disabled=false;
+      }
+      break;
     case 'mailLink':mailStart('link');break;
     case 'mailUnlink':mailStart('unlink');break;
     case 'mailRecover':mailStart('recover');break;
@@ -3112,14 +3342,13 @@ document.addEventListener('click',async e=>{
     case 'exit':
       if(profile&&pending){toast('Guardando tu avance. Vuelve a intentar en un momento.');break}
       if(profile&&saveError){modalBox('Hay cambios sin guardar',`<div class="stack"><p>${esc(saveError)}</p>${btn('close','Volver','btn primary')}${btn('discard','Salir sin guardar los últimos cambios','textbtn danger')}</div>`);break}
-      signOutDevice();login();break;
-    case 'discard':signOutDevice();login();break;
+      await leaveAccount();signOutDevice();login();break;
+    case 'discard':await leaveAccount();signOutDevice();login();break;
     case 'home':home(!!current);break;
     case 'profile':releaseMedia();stopVoice();profileView(v==='create');break;
-    case 'auth':profileView(v==='create');break;
+    case 'auth':profileView(v==='create',true);break;
     case 'signout':
-      if(saveError||pending){modal.close();toast(saveError||'Guardando…');break}
-      signOutDevice();modal.close();epoch++;state=blank();profile=null;onlyStars=false;query=saveError='';view='lessons';home();toast('Perfil cerrado.');break;
+      if(profile&&!profile.cloud&&closeLocal()){modal.close();toast('Perfil cerrado.')}break;
     case 'myNotes':{
        const sessions=group.sessions.filter(s=>state.notes[s.id]);
        const entries=sessions.map(s=>'<article class="miss">'+btn('noteSource','Sesión '+s.n+icon('next'),'textbtn',s.n)+'<p class="nfNote">'+esc(state.notes[s.id])+'</p></article>').join('');
@@ -3127,7 +3356,9 @@ document.addEventListener('click',async e=>{
     }
     case 'noteSource':modal.close();openSession(i);notes();break;
     case 'exportNotes':{
-       const lines=group.sessions.filter(s=>state.notes[s.id]).map(s=>'Sesión '+s.n+' · '+date(s)+'\n'+s.t+'\n'+state.notes[s.id]);
+       const draft=$('#notes'),notes=draft&&current?{...state.notes,[current.id]:draft.value.trim()}:state.notes;
+       const lines=group.sessions.filter(s=>notes[s.id]).map(s=>'Sesión '+s.n+' · '+date(s)+'\n'+s.t+'\n'+notes[s.id]);
+       if(!lines.length){draft?.focus();break}
        const link=document.createElement('a');link.href=URL.createObjectURL(new Blob([lines.join('\n\n')],{type:'text/plain;charset=utf-8'}));
        link.download='NorthFront-apuntes.txt';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),2000);break;
     }
@@ -3141,7 +3372,7 @@ document.addEventListener('click',async e=>{
       const saved=state.stars.includes(id);
       el.classList.toggle('saved',saved);el.setAttribute('aria-pressed',saved);el.setAttribute('aria-label',(saved?'Quitar de guardadas':'Guardar')+' sesión '+i);
       if(onlyStars&&!current)$('#list').innerHTML=rows();
-      toast(saved?(profile?'Sesión guardada.':'Guardada hasta salir. Crea tu perfil para conservarla.'):'Eliminada de guardadas.');break;
+      toast(saved?(profile?'Sesión guardada.':'Guardada solo durante esta visita.'):'Eliminada de guardadas.');break;
     }
     case 'session':openSession(i,view==='exams'?'exam':view==='books'?'books':null);break;
     case 'resume':resume(i);break;
@@ -3156,14 +3387,14 @@ document.addEventListener('click',async e=>{
       if(note)state.notes[current.id]=note;else delete state.notes[current.id];
       modal.close();const button=$('[data-act="notes"]');
       if(button)button.innerHTML=icon('book')+(note?'Mis apuntes':'Añadir apuntes');
-      if(!profile)toast('Apuntes temporales. Crea tu perfil antes de salir.');
+      if(!profile)toast('Apuntes temporales. Descárgalos antes de salir.');
       else if(await record())toast('Apuntes guardados en tu perfil.');
       break;
     }
     case 'done':{
       toggle(state.done,current.id);record();const on=state.done.includes(current.id);
       el.classList.toggle('active',on);el.setAttribute('aria-pressed',on);el.innerHTML=icon('check')+(on?'Sesión estudiada':'Marcar como estudiada');
-      toast(!profile?'Avance temporal. Crea tu perfil para conservarlo.':on?'Sesión estudiada.':'Se quitó la marca.');break;
+      toast(!profile?'Marca temporal de esta visita.':on?'Sesión estudiada.':'Se quitó la marca.');break;
     }
     case 'play':$('#player'+i).innerHTML=iframe(current.parts[i].id,current.parts[i].name);break;
     case 'copy':{
@@ -3217,11 +3448,13 @@ document.addEventListener('click',async e=>{
 window.addEventListener('popstate',()=>{
   if(!group)return;
   guardPage();
-  if(modal.open){modal.close();return}
+  if(modal.open){if(!modal.querySelector('[data-copying],[data-admin-busy]'))modal.close();return}
+  if($('#nf-admin')){showClassroom();return}
   if(liveLab){exitLab();return}
   if(current){home(true);return}
+  if(guestWarning('exit'))return;
   modalBox('¿Salir del aula?',`<div class="stack">
-    <p>${profile?'Tu avance se guarda en este navegador. Al salir se cerrará la sesión.':'Si sales del grupo perderás los apuntes temporales.'}</p>
+    <p>${profile?.cloud?'Al salir se cerrará tu sesión en este dispositivo.':profile?'Tu avance se guarda en este navegador. Al salir se cerrará la sesión.':'Si sales del grupo perderás los apuntes temporales.'}</p>
     ${btn('close','Seguir en el aula','btn primary full')}
     ${btn('exit',profile?'Cerrar sesión y salir':'Salir del grupo','btn outline full')}</div>`);
 });
@@ -3231,7 +3464,7 @@ window.addEventListener('storage',()=>{
   }
 });
 window.addEventListener('beforeunload',e=>{
-  if(profile&&(saveError||pending)){e.preventDefault();e.returnValue=''}
+  if(guestNotes()||profile&&(saveError||pending||modal.querySelector('[data-copying]'))){e.preventDefault();e.returnValue=''}
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)initialScreen()});
 window.addEventListener('pagehide',()=>{stopVoice();releaseMedia()});

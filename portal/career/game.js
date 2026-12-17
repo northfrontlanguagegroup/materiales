@@ -5,22 +5,40 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
   const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
   const action=(id,label,cls='btn outline',disabled=false)=>`<button type="button" data-cr="${id}" class="${cls}"${disabled?' disabled':''}>${label}</button>`;
   const find=s=>lab.querySelector(s);
-  let local=true;
+  const cloud=profile?.cloud===true;
+  let local=true,syncing=false;
   if(!profile&&!state.career){
     try{state.career=JSON.parse(localStorage.getItem(key)||'null')}catch{local=false}
   }
-  const c=state.career={coins:0,trips:0,xp:0,streak:0,best:0,weekly:0,record:0,skills:{},...state.career};
-  for(const k of ['coins','trips','xp','streak','best','weekly','record']){
-    if(!Number.isSafeInteger(c[k])||c[k]<0)c[k]=0;
+  const areas=['Mensajes de despacho','Conversación en bodega','Respuestas de clase'];
+  const positive=x=>Number.isSafeInteger(x)&&x>0?x:0;
+  const cleanText=(x,max)=>typeof x==='string'?x.replace(/[\x00-\x1f\x7f]/g,'').slice(0,max):'';
+  function normalize(source){
+    const c={coins:0,trips:0,xp:0,streak:0,best:0,weekly:0,record:0,skills:{},...source};
+    for(const k of ['coins','trips','xp','streak','best','weekly','record']){
+      if(!Number.isSafeInteger(c[k])||c[k]<0)c[k]=0;
+    }
+    if(!c.skills||typeof c.skills!=='object'||Array.isArray(c.skills))c.skills={};
+    for(const k of Object.keys(c.skills))if(!Number.isSafeInteger(c.skills[k]))delete c.skills[k];
+    c.paidCities=Array.isArray(c.paidCities)?[...new Set(c.paidCities.filter(i=>Number.isInteger(i)&&routes[i]))]:[];
+    c.ability=areas.map((_,i)=>{
+      const tries=positive(c.ability?.[i]?.tries);
+      return {tries,hits:Math.min(tries,positive(c.ability?.[i]?.hits))};
+    });
+    c.company=typeof c.company==='string'?cleanText(c.company,32):'NorthFront';
+    c.unit=typeof c.unit==='string'?cleanText(c.unit,9):'NF-01';
+    c.visits=routes.map((_,i)=>positive(c.visits?.[i]));
+    c.arcade=['radio','pairs','signs','parts'].map((_,i)=>Math.min(4,positive(c.arcade?.[i])));
+    return c;
   }
-  if(!c.skills||typeof c.skills!=='object'||Array.isArray(c.skills))c.skills={};
-  for(const k of Object.keys(c.skills))if(!Number.isSafeInteger(c.skills[k]))delete c.skills[k];
+  const c=state.career=normalize(state.career);
   const save=()=>{
+    if(cloud)return; // Career writes are confirmed one action at a time by career_step.
     if(profile){record();return}
     try{localStorage.setItem(key,JSON.stringify(c));local=true}catch{local=false}
   };
-  c.paidCities=Array.isArray(c.paidCities)?[...new Set(c.paidCities.filter(i=>Number.isInteger(i)&&routes[i]))]:[];
   function week(){
+    if(cloud)return 100; // Monday and weekly awards use the server clock.
     const date=new Date();
     date.setDate(date.getDate()-(date.getDay()+6)%7);
     const monday=date.toDateString();
@@ -39,12 +57,6 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     c.weekly+=xp;c.xp+=xp;c.coins+=coins+bonus;
     return bonus;
   }
-  const positive=x=>Number.isSafeInteger(x)&&x>0?x:0;
-  const cleanText=(x,max)=>typeof x==='string'?x.replace(/[\x00-\x1f\x7f]/g,'').slice(0,max):'';
-  c.company=typeof c.company==='string'?cleanText(c.company,32):'NorthFront';
-  c.unit=typeof c.unit==='string'?cleanText(c.unit,9):'NF-01';
-  c.visits=routes.map((_,i)=>positive(c.visits?.[i]));
-  c.arcade=['radio','pairs','signs','parts'].map((_,i)=>Math.min(4,positive(c.arcade?.[i])));
   const order=routes.map((_,i)=>i).sort((a,b)=>routes[a].need-routes[b].need);
   let selected=c.trip?.route??order.find(i=>!c.visits[i]&&routes[i].need<=c.trips)??0;
   const rank=()=>['Aprendiz','Operador local','Regional','Larga distancia','Transfronterizo','Veterano','Leyenda de ruta'][Math.min(6,Math.floor((level()-1)/2))];
@@ -60,6 +72,51 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     ['signs','Busca el andén','Lee las instrucciones y elige la puerta correcta.','pin'],
     ['parts','Partes del camión','Toca, escucha y aprende en tres niveles.','search']
   ];
+  // Never replay a charge or an answer after a lost response. Read the
+  // current revision and let the student continue from the confirmed stop.
+  async function commit(payload){
+    const page=find('.nfcar');
+    if(syncing||!page)return false;
+    syncing=true;
+    page.inert=true;
+    page.setAttribute('aria-busy','true');
+    const notice=document.createElement('p');
+    notice.className='small';
+    notice.setAttribute('role','status');
+    notice.textContent=payload.type==='read'?'Actualizando tu viaje…':'Guardando en tu cuenta…';
+    page.before(notice);
+    try{
+      const result=await profile.careerStep(payload);
+      if(!page.isConnected||!lab.contains(page))return false;
+      if(!result||typeof result!=='object'||Array.isArray(result))throw Error('Invalid career');
+      const next=normalize(result);
+      if(next.trip&&!validTrip(next.trip))throw Error('Unsupported trip');
+      if((payload.type==='start'||payload.type==='answer')&&!next.trip)throw Error('Missing trip');
+      // These practice-only fields live for the current visit to Career.
+      const practice={partView:c.partView,partLevel:c.partLevel,arcade:c.arcade,convoy:c.convoy};
+      for(const key of Object.keys(c))delete c[key];
+      Object.assign(c,next,practice);
+      state.career=c;
+      find('.cr-balance').innerHTML=balance();
+      find('.rc-lvl').textContent='Nivel '+level();
+      return true;
+    }catch{
+      if(page.isConnected&&lab.contains(page)){
+        frame(`<section class="cr-card" role="alert"><h1>Confirma tu avance</h1>
+          <p>Falta confirmar la última operación. Revisa tu conexión y actualiza para ver lo guardado en tu cuenta. Si el aviso continúa, vuelve a iniciar sesión.</p>
+          ${action('refresh','Actualizar mi viaje','btn primary')}</section>`,false);
+      }
+      return false;
+    }finally{
+      syncing=false;
+      page.inert=false;
+      page.removeAttribute('aria-busy');
+      notice.remove();
+    }
+  }
+  async function refresh(){
+    if(await commit({type:'read'}))dashboard();
+  }
   let handle,stopParts;
   function frame(content,back=false,handler){
     handle=handler;
@@ -69,12 +126,13 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       <div class="cr-row rc-top">${action('back',icon('back')+(back?'Mi carrera':'Volver al aula'),'textbtn')}
       <div class="rc-topstats"><span class="rc-lvl">Nivel ${level()}</span><span class="cr-balance">${balance()}</span></div></div>
       ${content}
-      <p class="small rc-safety">Practica con el camión estacionado. Las rutas y las monedas son de juego. ${profile?'Avance en tu perfil local.':local?'Los invitados comparten el avance de este grupo en este navegador.':'No se pudo guardar tu avance en este navegador.'}</p>
+      <p class="small rc-safety">Practica con el camión estacionado. Las rutas y las monedas son de juego. ${cloud?'Tu cuenta guarda viajes, piezas y compras. El convoy, el repaso y los minijuegos son para practicar durante esta sesión.':profile?'Avance en tu perfil local.':local?'Los invitados comparten el avance de este grupo en este navegador.':'No se pudo guardar tu avance en este navegador.'}</p>
     </section>`;
     lab.onclick=e=>{
       const b=e.target.closest('button[data-cr]');
-      if(!b||b.disabled||!lab.contains(b))return;
+      if(syncing||!b||b.disabled||!lab.contains(b))return;
       const id=b.dataset.cr;
+      if(cloud&&id==='refresh')return refresh();
       if(id==='back')return back?dashboard():exitLab();
       if(id==='garage')return garage();
       if(id==='partsLab')return trainingLab();
@@ -95,18 +153,19 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
   // Count a delivered exam once, only within this group. Grades, drafts and
   // practice answers are never copied into the career or a shared truck card.
   const requirements=()=>{
+    if(cloud)return {exams:0,mastered:masteredParts(c)};
     const ids=new Set((group.sessions||[]).filter(s=>s.quiz?.length).map(s=>s.id));
     const exams=[...ids].filter(id=>Number.isInteger(state.results?.[id]?.attempts)&&state.results[id].attempts>0).length;
     return {exams,mastered:masteredParts(c)};
   };
   function garage(){
-    openWorkshop({c,frame,find,action,icon,requirements,profile,freeDemo,
+    openWorkshop({c,frame,find,action,icon,requirements,profile,freeDemo,commit:cloud?commit:null,
       startParts:back=>trainingLab(back,'Volver al taller'),save:()=>{
         save();find('.cr-balance').innerHTML=balance();
       }});
   }
   function trainingLab(leave=dashboard,leaveLabel='Mi carrera'){
-    partsGame({c,frame,find,action,icon,esc,shuffle,progress,toast,save,leave,leaveLabel,onLeave:fn=>{stopParts=fn},
+    partsGame({c,frame,find,action,icon,esc,shuffle,progress,toast,save,leave,leaveLabel,commit:cloud?commit:null,onLeave:fn=>{stopParts=fn},
       onMaster:()=>{
         const bonus=earn(5);
         find('.cr-balance').innerHTML=balance();
@@ -115,8 +174,8 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       }});
   }
   function convoy(){
-    openConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile,groupKey,level,
-      mastery:masteredParts(c),stamps:stamps(),demo:previewMode});
+    openConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile:cloud?null:profile,groupKey,level,
+      mastery:masteredParts(c),stamps:stamps(),demo:previewMode||cloud});
   }
   function paid(i){return c.paidCities.includes(i)}
   function fare(i){
@@ -141,6 +200,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       <div class="rc-driver-level"><span>${level()}</span><div><strong>${esc(state.name||'Operador')} · ${rank()}</strong><small>${countText(c.trips)} · ${c.streak?"Racha de "+c.streak:"Nivel "+level()}</small></div></div>
       <div class="rc-xp"><small>${c.xp} XP <b>${100-c.xp%100} XP para nivel ${level()+1}</b></small>${progress(c.xp%100,100)}</div>
       ${action('stats',icon('exam')+'Mi progreso','btn outline')}</div>
+      ${cloud?action('refresh','Actualizar desde mi cuenta','textbtn'):''}
       <div class="rc-feature">
         ${scene(i,esc(r.city),`Salida de Laredo, TX`)}
         <section class="rc-bill">
@@ -199,12 +259,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
           <b class="cr-answer" lang="en">I’m hauling ${esc(r.load)} to ${esc(r.city==='Los Ángeles'?'Los Angeles':r.city)}.</b>
           <p class="small">“Haul” es transportar carga. Usa “to” antes del destino y “from” antes del lugar de salida.</p></section>`,true);
   }
-  const areas=['Mensajes de despacho','Conversación en bodega','Respuestas de clase'];
   const areaOf=card=>card.phase==='radio'?0:card.phase==='dock'?1:2;
-  c.ability=areas.map((_,i)=>{
-    const tries=positive(c.ability?.[i]?.tries);
-    return {tries,hits:Math.min(tries,positive(c.ability?.[i]?.hits))};
-  });
   function abilityPanel(){
     return `<section class="cr-card"><h2>Inglés en ruta</h2>
       <p class="small">Aciertos al primer intento desde esta actualización. Puedes practicar sin perder monedas.</p>
@@ -226,14 +281,14 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       <section class="cr-card"><h2>Cómo subes de nivel</h2><p>Ganas un nivel cada 100 XP. Sumas 10 XP por parada al primer intento y 5 XP ${advanced?'si fallas y revisas la explicación':'si corriges'}. El pago de la ruta baja 5 monedas por parada fallada, una sola vez.</p>
       <p>Puedes cobrar cada ciudad una vez por semana al acertar al menos la mitad al primer intento. Las repeticiones sirven para practicar. Una racha de entregas perfectas añade hasta 15 monedas por viaje. La primera vez que alcanzas la meta semanal ganas 25 monedas.</p>
       <h2>Juegos y piezas</h2>
-      <p>Por cada acierto que supere tu récord en radio, parejas o andén ganas 5 XP y 5 monedas. Nombrar y ubicar una pieza nueva vale lo mismo una sola vez. Repetirla en otro nivel sirve de repaso.</p>
-      <p>En el taller eliges entre practicar piezas o entregar exámenes. Las metas son acumulativas. Comprar usa tus monedas y conservas tu XP.</p>
+      ${cloud?'<p>Nombrar y ubicar una pieza nueva suma 5 XP y 5 monedas. Las piezas dominadas desbloquean las compras. Radio, parejas y andén son prácticas sin premios.</p>':`<p>Por cada acierto que supere tu récord en radio, parejas o andén ganas 5 XP y 5 monedas. Nombrar y ubicar una pieza nueva vale lo mismo una sola vez. Repetirla en otro nivel sirve de repaso.</p>
+      <p>En el taller eliges entre practicar piezas o entregar exámenes. Las metas son acumulativas. Comprar usa tus monedas y conservas tu XP.</p>`}
       <p class="small">El nivel mide tu avance en el juego. Las prácticas no afectan tus exámenes.</p>${action('hub','Ver juegos y récords')}</section>`,true,id=>{
       if(/^drill[0-2]$/.test(id))review(+id.slice(-1));
     });
   }
   function hub(){
-    frame(`<div><h1>Juegos de inglés</h1><p>Mejora tus récords o domina una pieza nueva para ganar 5 XP y 5 monedas.</p></div>
+    frame(`<div><h1>Juegos de inglés</h1><p>${cloud?'Domina una pieza para ganar 5 XP y 5 monedas. Los otros juegos son de práctica y sus récords duran esta visita.':'Mejora tus récords o domina una pieza nueva para ganar 5 XP y 5 monedas.'}</p></div>
        <div class="rc-games">${games.map(([game,title,desc,sym],i)=>`<section class="cr-card"><span class="rc-sym">${icon(sym)}</span><h2>${title}</h2><p>${desc}</p>${i===3?`<b>${masteredParts(c)} piezas dominadas</b>`:`<b>Mejor resultado · ${c.arcade[i]} / 4</b>${progress(c.arcade[i],4)}`}${action('game'+i,'Jugar'+icon('play'),'btn primary')}</section>`).join('')}</div>
        <section class="cr-row rc-strip"><div><b>Inglés en el taller</b><p class="small">Descubre el nombre de cada pieza mientras equipas tu camión.</p></div>${action('garage','Ir al taller')}</section>`,true,id=>{
       if(!id.startsWith('game'))return;
@@ -243,9 +298,10 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       launch({frame,action,find,icon,esc,shuffle,speaker,stopVoice,c,groupKey,hub,game:games[i][0],
         onReward:(game,score)=>{
           const gain=Math.max(0,score-c.arcade[i])*5;
-          const bonus=earn(gain);
+          const bonus=cloud?0:earn(gain);
           c.arcade[i]=Math.max(score,c.arcade[i]);
           save();
+          if(cloud)return `Práctica · Récord de esta visita · ${c.arcade[i]} de 4`;
           return gain?`Nuevo récord · +${gain} XP · +${gain+bonus} monedas${bonus?' con el reto semanal':''}`:`Récord · ${c.arcade[i]} de 4 al primer intento`;
         }});
     });
@@ -302,16 +358,19 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
   for(const id of Object.keys(c.skills))if(!cards[id])delete c.skills[id];
   const classCount=i=>3+(routes[i].need>=1?1:0)+(routes[i].need>=4?1:0);
   const stopCount=i=>classCount(i)+2;
-  if(c.trip){
-    const t=c.trip;
-    if(!Number.isInteger(t.route)||!routes[t.route]||
-      !(t.count===stopCount(t.route)||(t.route<6&&t.count===classCount(t.route)))||
-      !Array.isArray(t.queue)||!t.queue.every(x=>x&&typeof x.id==='string'&&cards[x.id])||
-      !Number.isInteger(t.errors)||!Number.isInteger(t.done)||t.done+t.queue.length!==t.count||
-      t.errors<0||t.errors>t.count||t.done<0)c.trip=null;
+  function validTrip(t){
+    return Number.isInteger(t.route)&&routes[t.route]&&
+      (t.count===stopCount(t.route)||(t.route<6&&t.count===classCount(t.route)))&&
+      Array.isArray(t.queue)&&t.queue.every(x=>x&&typeof x.id==='string'&&cards[x.id])&&
+      Number.isInteger(t.errors)&&Number.isInteger(t.done)&&t.done+t.queue.length===t.count&&
+      t.errors>=0&&t.errors<=t.count&&t.done>=0;
+  }
+  if(c.trip&&!validTrip(c.trip)){
+    if(cloud)return frame(`<section class="cr-card"><h1>Actualiza tu viaje</h1><p>No pudimos cargar la ruta guardada.</p>${action('refresh','Actualizar','btn primary')}</section>`);
+    c.trip=null;
   }
   if(!routes[selected]||routes[selected].need>c.trips)selected=0;
-  function startTrip(route){
+  async function startTrip(route){
     if(c.trip||!routes[route]||c.trips<routes[route].need)return;
     selected=route;
     const count=classCount(route),queue=[],used=new Set(),refs=new Set();
@@ -354,6 +413,10 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
 
     queue.unshift({id:'radio'+route});
     queue.push({id:'dock'+route});
+    if(cloud){
+      if(await commit({type:'start',route,queue}))play();
+      return;
+    }
     c.trip={route,queue,count:queue.length,done:0,errors:0};
     save();play();
   }
@@ -387,18 +450,20 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       <h2>${esc(card.task)}</h2>
       <details><summary>Ver pista</summary><p>${esc(card.hint)}</p></details>
       ${opts.map((answer,i)=>action('say'+i,`<span>${'ABC'[i]}</span><b lang="en">${esc(answer)}</b>`,'rc-answer')).join('')}
-      </section></div>`,true,id=>{
-      if(answered&&id==='next')return t.queue.length?play():deliver(t);
+      </section></div>`,true,async id=>{
+      if(answered&&id==='next')return c.trip.queue.length?play():deliver(c.trip);
       if(answered||!/^say[012]$/.test(id))return;
       answered=true;
       const response=opts[+id[3]],ok=response===card.line;
-      grade(t,item,ok,false);save();
+      if(cloud){
+        if(!await commit({type:'answer',id:item.id,answer:response}))return;
+      }else{grade(t,item,ok,false);save()}
       const box=find('.rc-scenario');
       box.classList.add(ok?'cr-good':'cr-miss');
       box.innerHTML=`<h2 tabindex="-1">${ok?paid(t.route)?'¡Correcto!':item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP':item.retry||paid(t.route)?'Repasemos la clave':'Revisa el mensaje · −5 monedas'}</h2>
         ${ok?'':`<p>Elegiste <span lang="en">“${esc(response)}”</span>. ${advanced?'Puedes practicarla después de la entrega.':'Repetirás esta parada sin otro descuento.'}</p>`}
         <p>Practica esta respuesta en voz alta</p><b class="cr-answer" lang="en">${esc(card.line)}</b>
-        <p>${esc(card.why)}</p>${action('next',(t.queue.length?'Continuar':'Ver resultado')+icon('arrow'),'btn primary')}`;
+        <p>${esc(card.why)}</p>${action('next',(c.trip.queue.length?'Continuar':'Ver resultado')+icon('arrow'),'btn primary')}`;
       box.querySelector('h2').focus({preventScroll:true});
       box.scrollIntoView({block:'nearest'});
     });
@@ -447,26 +512,37 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     }
     show();
   }
-  function deliver(t){
+  async function deliver(t){
     if(t!==c.trip||t.queue.length||t.done!==t.count)return;
     const r=routes[t.route],{city,fee}=r;
     week();
     const before=level();
-    const replay=paid(t.route),eligible=(t.count-t.errors)*2>=t.count;
-    const earning=!replay&&eligible;
-    const xp=earning?t.count*10-t.errors*5:0;
+    const eligible=(t.count-t.errors)*2>=t.count;
+    let replay=paid(t.route),earning=!replay&&eligible;
+    let xp=earning?t.count*10-t.errors*5:0;
     let coins=0,streak=0,bonus=0;
-    if(earning){
-      c.paidCities.push(t.route);
-      c.trips++;c.visits[t.route]++;
-      c.streak=t.errors?0:c.streak+1;c.best=Math.max(c.streak,c.best);
+    if(cloud){
+      const previous={xp:c.xp,coins:c.coins,trips:c.trips};
+      if(!await commit({type:'deliver'}))return;
+      earning=c.trips>previous.trips;
+      replay=!earning&&paid(t.route);
+      xp=c.xp-previous.xp;
+      coins=c.coins-previous.coins;
       streak=Math.min(3,c.streak)*5;
-      coins=fee-5*t.errors+streak+(t.extra?5:0);
-      bonus=earn(xp,coins);
-      coins+=bonus;
-    }else if(!replay)c.streak=0;
-    c.trip=null;
-    save();
+      bonus=earning?coins-(fee-5*t.errors+streak+(t.extra?5:0)):0;
+    }else{
+      if(earning){
+        c.paidCities.push(t.route);
+        c.trips++;c.visits[t.route]++;
+        c.streak=t.errors?0:c.streak+1;c.best=Math.max(c.streak,c.best);
+        streak=Math.min(3,c.streak)*5;
+        coins=fee-5*t.errors+streak+(t.extra?5:0);
+        bonus=earn(xp,coins);
+        coins+=bonus;
+      }else if(!replay)c.streak=0;
+      c.trip=null;
+      save();
+    }
     const unlock=earning?routes.filter(r=>r.need===c.trips).map(r=>r.city):[];
     const row=(label,value)=>`<span class="cr-row"><span>${label}</span><b>${value}</b></span>`;
     const dest=city==='Los Ángeles'?'Los Angeles':city;
@@ -539,11 +615,11 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     if(hard)selectIntent(intents.indexOf(item.choice));
     if(!typed)build();
     let answered=false;
-    handle=(id,b)=>{
+    handle=async (id,b)=>{
       if(['listen','slow','model'].includes(id))return speaker(id==='model'?line:q,id==='slow',b);
       if(id==='next'&&answered){
-        if(t.queue.length)return play();
-        return deliver(t);
+        if(c.trip.queue.length)return play();
+        return deliver(c.trip);
       }
       if(answered)return;
       if(id.startsWith('intent'))return selectIntent(+id.slice(6));
@@ -558,9 +634,11 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       const intentOK=!hard||meaning===card.intent;
       const ok=sentenceOK&&intentOK;
       delete item.choice;
-      grade(t,item,ok,event);
-      const finished=!t.queue.length;
-      save();
+      if(cloud){
+        const answer=input?words.map((w,i)=>i===missing?input.value.trim():w).join(' '):selected.map(i=>options[i]).join(' ');
+        if(!await commit({type:'answer',id:item.id,answer,intent:meaning,typed:!!input}))return;
+      }else{grade(t,item,ok,event);save()}
+      const finished=!c.trip.queue.length;
       const box=find('.cr-work');
       box.classList.add(ok?'cr-good':'cr-miss');
       box.innerHTML=`<h2 tabindex="-1">${ok?paid(t.route)?'¡Correcto!':item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP'+(event?' · +5 monedas':''):item.retry||paid(t.route)?'Practiquemos otra vez':advanced?'Revisa la respuesta · −5 monedas':'Vuelve a intentarlo · −5 monedas'}</h2>

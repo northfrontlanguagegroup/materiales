@@ -1,4 +1,4 @@
-import {openPartsLab,masteredParts} from './parts.js?v=1';
+import {openPartsLab,masteredParts} from './parts.js?v=3';
 import {startConvoy} from './convoy.js?v=1';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // First entries keep the saved model, paint, rim and accessory indices of the original garage.
@@ -53,7 +53,7 @@ function workshopTier(key,i){
   const price=garageParts[key][i][1];
   return price>=100?3:price>=40?2:price>0?1:0;
 }
-function openWorkshop({c,frame,find,action,icon,save,requirements={},startParts,profile,freeDemo=false}){
+function openWorkshop({c,frame,find,action,icon,save,commit,requirements={},startParts,profile,freeDemo=false}){
   const keys=Object.keys(garageParts);
   const copy=()=>({company:c.company,unit:c.unit,parts:Object.fromEntries(keys.map(k=>[k,garageChoice(c,k)]))});
   let tab=0,key='Modelo',view='cab',draft=copy(),saved=false;
@@ -87,9 +87,9 @@ function openWorkshop({c,frame,find,action,icon,save,requirements={},startParts,
     const examLabel=exams===1?'Examen ya entregado':'Exámenes de sesiones distintas';
     return `<section class="wk-goal">
       <strong>${icon('lock')}Para desbloquear tu selección</strong>
-      <b>Elige una sola meta</b>
+      <b>${commit?'Domina las piezas en tu cuenta':'Elige una sola meta'}</b>
       ${line(practice===1?'Pieza dominada':'Piezas dominadas',parts,practice)}
-      ${line(examLabel,taken,exams)}
+      ${commit?'':line(examLabel,taken,exams)}
       <small>Tu avance se conserva. Si eliges varias mejoras, basta con cumplir la meta de la más cara.</small>
       ${startParts?action('wk-train',icon('search')+'Practicar piezas','btn solid full'):''}
     </section>`;
@@ -148,7 +148,7 @@ function openWorkshop({c,frame,find,action,icon,save,requirements={},startParts,
       }
     }
   }
-  function act(id){
+  async function act(id){
     saved=false;
     if(id==='wk-train'&&startParts)return startParts(show);
     if(id.startsWith('wk-remove-')){
@@ -167,14 +167,20 @@ function openWorkshop({c,frame,find,action,icon,save,requirements={},startParts,
       // are kept even if the older save had no corresponding unlock list.
       const {cost:charge,locked}=invoice();
       if(locked||charge>c.coins||!dirty())return;
-      const unlocked={...c.unlocked};
-      for(const k of keys){
-        const available=Array.isArray(unlocked[k])?unlocked[k]:[];
-        unlocked[k]=[...new Set([...available,garageChoice(c,k),draft.parts[k]])]
-          .filter(i=>Number.isInteger(i)&&garageParts[k][i]?.[1]>0);
+      if(commit){
+        if(!await commit({type:'shop',...draft}))return;
+        draft=copy();
+        saved=true;
+      }else{
+        const unlocked={...c.unlocked};
+        for(const k of keys){
+          const available=Array.isArray(unlocked[k])?unlocked[k]:[];
+          unlocked[k]=[...new Set([...available,garageChoice(c,k),draft.parts[k]])]
+            .filter(i=>Number.isInteger(i)&&garageParts[k][i]?.[1]>0);
+        }
+        Object.assign(c,{...draft,parts:{...draft.parts},unlocked,coins:c.coins-charge});
+        save();saved=true;
       }
-      Object.assign(c,{...draft,parts:{...draft.parts},unlocked,coins:c.coins-charge});
-      save();saved=true;
     }else return;
     display();
     find(`[data-cr="${id}"]`)?.focus({preventScroll:true});

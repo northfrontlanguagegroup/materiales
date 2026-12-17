@@ -3,3 +3,6 @@ exclude:
   - index.html
   - materiales-northfront.html
   - MAINTENANCE.md
+  - mail-service
+  - supabase
+  - tests

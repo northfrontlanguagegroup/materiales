@@ -158,8 +158,14 @@ try{
       return {checks,viewport:innerWidth};
     });
     if(profile){
-      await page.click('header [data-act=profile]');
-      await page.waitForFunction(()=>!document.querySelector('#modal').innerText.includes('Guardando'));
+      // Force the profile open in the same tick as a save. Its status must
+      // settle even when the write finishes after the modal is rendered.
+      await page.evaluate(()=>{
+        document.querySelector('button[data-act=star][data-value="3"]').click();
+        document.querySelector('header [data-act=profile]').click();
+        if(!document.querySelector('#profileSaveStatus')?.textContent.includes('Guardando'))throw Error('Missing pending indicator');
+      });
+      await page.waitForFunction(()=>document.querySelector('#profileSaveStatus')?.textContent.includes('este navegador'));
       await page.click('[data-act=signout]');
       await page.waitForSelector('.nf-exam-done',{state:'detached'});
       await localProfile(false);
