@@ -448,7 +448,7 @@ const Vault = (() => {
 
 // Capa independiente del HTML que Muse exporta. Si el formato cambia,
 // conservamos la página original. El acceso compartido sigue siendo local.
-if (new URLSearchParams(location.search).get('clasico')==='1') return;
+if (!document.documentElement.hasAttribute('data-nf-pilot')&&new URLSearchParams(location.search).get('clasico')==='1') return;
 const css=document.getElementById('nf-style');
 if(!css || !window.HTMLDialogElement?.prototype.showModal || !window.crypto?.subtle ||
    !Array.isArray(window.GRUPOS)|| !window.LIBROS||!window.EXAMENES) return;
@@ -462,12 +462,13 @@ if(!css.sheet){
 try{ if(!css.sheet?.cssRules?.length)return }catch{return}
 if(window.activo>=0||document.querySelector('#acceso-clave')?.value)return;
 const groups=window.GRUPOS;
+const pilot=document.documentElement.hasAttribute('data-nf-pilot');
 const getId=u=>String(u).match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)(?:[/?#]|$)/)?.[1];
 const photo=Array.from(document.querySelectorAll('style')).map(x=>x.textContent.match(/data:image\/webp;base64,[A-Za-z0-9+/=]+/)?.[0]).find(Boolean);
 const wa=String(window.cablearExamen).match(/https:\/\/wa\.me\/(\d{10,15})\?text=/)?.[1];
 const lessons=g=>[...g.grabaciones,...(g.grabacionesGrupo1||[])];
 const validRow=q=>Array.isArray(q)&&q.length===5&&q.every(o=>typeof o==='string'&&o.trim())&&new Set(q.slice(1).map(o=>o.trim())).size===4;
-if(!photo||!wa||!groups.length||!groups.every(g=>g.id && g.clave && Array.isArray(g.grabaciones) &&
+if(!photo||(!pilot&&(!wa||!groups.length))||!groups.every(g=>g.id && g.clave && Array.isArray(g.grabaciones) &&
  lessons(g).length && lessons(g).every(r=>r.f&&r.t&&getId(r.u)&&r.n&&(!r.partes||r.partes.every(p=>getId(p.u)))&&
  (!window.LIBROS[getId(r.u)]||/^[\w-]+$/.test(window.LIBROS[getId(r.u)])))))return;
 const hashData=async x=>btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(x))))));
@@ -755,11 +756,11 @@ const revisions={
     "answer": 2
   }
 };
-async function catalog(g){
+async function catalog(g,books=window.LIBROS,exams=window.EXAMENES){
   const sessions=await Promise.all(lessons(g).map(async r=>{
-    const id=getId(r.u),book=window.LIBROS[id]||null;
+    const id=getId(r.u),book=books[id]||null;
     const parts=(r.partes||[{u:r.u,etiqueta:'Clase completa'}]).map(p=>({id:getId(p.u),name:p.etiqueta}));
-    const bank=window.EXAMENES[id]||[];
+    const bank=exams[id]||[];
     const special68=g.id==='g3'&&r.n===68&&await hashData(id)==='oGxee8DnKl74sME2edrZgv9jWZmDrvp801CFVP3TJtY=';
     const guide=special68?guide68:g.id==='g4'&&r.f.startsWith('11 dic 2026')&&r.t.includes('How Much')?guide29:null;
     const quiz=special68?exam68:(await Promise.all(bank.filter(validRow).map(async row=>{
@@ -771,7 +772,7 @@ async function catalog(g){
     return {id,n:r.n,t:r.t,f:r.f,legacy:!!g.grabacionesGrupo1?.includes(r),parts,book,quiz,
       edition:await hashData(quiz),guide,route:g.id==='g4'&&r.f.startsWith('3 dic 2026')&&r.t.includes('WH Questions')};
   }));
-  return {id:g.id,nombre:g.nombre,nivel:g.nivel,wa,sessions};
+  return {id:g.id,nombre:g.nombre,nivel:g.nivel,wa:pilot?null:wa,sessions};
 }
 const mount=document.createElement('div');
 mount.innerHTML='<div id="root"></div><dialog id="modal" aria-labelledby="modalTitle"></dialog><div id="feedback" role="status" aria-live="polite"></div>';
@@ -968,7 +969,7 @@ function speaker(text,slow=false,button=null){
   stopVoice();
   const clip=voiceIDs[text];
   if(!clip){toast('No se encontró esta frase. Vuelve a abrir el aula.');return}
-  const src='./portal/audio/'+clip+'.mp3?v=2';
+  const src=(pilot?'https://northfrontlanguagegroup.github.io/materiales/':'./')+'portal/audio/'+clip+'.mp3?v=2';
   const player=new Audio();
   const owner=channel={player,button};
   let fallbackShown=false;
@@ -1008,6 +1009,18 @@ function modalBox(title,content){
 }
 modal.addEventListener('close',()=>{if(!modal.open)modal.replaceChildren()});
 let activeDevice=null,cloud=null,cloudLoader=null;
+function pilotAccess(){
+  const gate=$('.gateBox');
+  if(!pilot||!gate||group)return;
+  gate.innerHTML=`<div class="eyebrow">Aula privada · Grupo 3</div>
+    <h1>Tu cuenta NorthFront</h1>
+    <p class="muted">Guarda tus apuntes, favoritos y viajes. Entra con el mismo correo para continuar en otro dispositivo.</p>
+    <div class="nf-entry-buttons">${cloud?
+      btn('cloud','Entrar con mi correo','btn primary full','','id="cloudEntry"')+btn('pilotNew','Crear mi cuenta','btn outline full')+
+      btn('pilotForgot','Olvidé mi contraseña','textbtn full'):
+      '<p role="status">Conectando con el aula…</p>'}</div>
+    <div class="gateFoot">${icon('lock','small')}Prueba por invitación · Tus datos del aula actual se conservan.</div>`;
+}
 function cloudButton(){
   return cloud?btn('cloud','Entrar con mi correo','btn outline full','','id="cloudEntry"'):'';
 }
@@ -1022,9 +1035,11 @@ async function setupCloud(){
         profile.stop();void cloud?.quit();login();toast('Tu sesión cambió o terminó. Vuelve a entrar con tu correo.');
       },
       async accept(account){
-        const seq=epoch,target=groups.find(g=>g.id===account.group);
-        if(!target)throw Error('NF_ENROLLMENT');
-        const found=await catalog(target);
+        const seq=epoch;
+        const materials=pilot?await account.classroom():null;
+        const target=pilot?materials?.group:groups.find(g=>g.id===account.group);
+        if(!target||target.id!==account.group||!target.grabaciones?.length)throw Error('NF_ENROLLMENT');
+        const found=await catalog(target,materials?.books,materials?.exams);
         if(profile||seq!==epoch)throw Error('NF_SESSION');
         profile=account;group=found;state=account.data;current=run=summary=null;epoch++;
         query=saveError='';view='lessons';onlyStars=false;scrollList=0;
@@ -1033,6 +1048,8 @@ async function setupCloud(){
     }));
   }
   cloud=await cloudLoader;
+  if(pilot&&!cloud)throw Error('NF_CONFIG');
+  pilotAccess();
 }
 async function leaveAccount(){
   if(!profile?.cloud)return;
@@ -1064,7 +1081,7 @@ async function setRemember(account,enabled,isActive){
   }catch{return false}
 }
 async function initialScreen(){
-  const token=Vault.consent();
+  const token=pilot?null:Vault.consent();
   if(profile?.cloud)profile.stop();
   login();
   if(mailAvailable&&new URLSearchParams(location.search).get('prueba')==='correo')return deliveryCheck();
@@ -1080,6 +1097,11 @@ async function initialScreen(){
   }catch{
     cloudLoader=null;
     if(epoch!==seq||group)return;
+    if(pilot&&!cloud){
+      const box=$('.nf-entry-buttons');
+      if(box)box.innerHTML='<p class="error" role="alert">No se pudo iniciar el acceso. Revisa tu conexión.</p>'+btn('pilotRetry','Volver a intentar','btn primary full');
+      return;
+    }
     if(cloud){
       login();toast('Revisa tu acceso en línea y vuelve a entrar con tu correo.');return;
     }
@@ -1153,13 +1175,14 @@ function login(){
    ${cloudButton()}
    <div class="gateFoot">${icon('lock','small')}Si olvidaste tu contraseña, pídesela al profesor.</div>
   <a href="?clasico=1" class="classic">Abrir vista clásica</a></div></section></main>`);
+  pilotAccess();
 }
 function shell(inner){
   const label=state.name||'Mi perfil';
   return `<header class="top"><div class="wrap bar">
     ${btn('home',logo,'','','aria-label="NorthFront, inicio del grupo"')}
     <div class="label grow">${esc(group.nombre)} · ${esc(group.nivel)}</div>
-    <div class="end">${btn('profile',`<span class="avatar">${state.name?esc(state.name.slice(0,1)):icon('user')}</span><span>${esc(label)}</span>`,'user')}
+    <div class="end">${btn('profile',`<span class="avatar">${profile?.cloud?cloud.badge(profile.badge):state.name?esc(state.name.slice(0,1)):icon('user')}</span><span>${esc(label)}</span>`,'user')}
     ${btn('exit',icon('exit'),'circle','','title="Salir del grupo" aria-label="Salir del grupo"')}</div>
   </div></header>
   <main class="wrap main" tabindex="-1"><div id="saveError" class="notice" role="alert" ${saveError?'':'hidden'}>${esc(saveError)}</div>${inner}</main>
@@ -2658,7 +2681,7 @@ function reader68(){
  return `<article class="nf68book">
   <div class="nf68tools">
    <details><summary>${icon('list')} Índice · ${lesson+1}/${total}</summary><div class="nf68index">${directory}</div></details>
-   <a href="./portal/g3-s68.pdf" download="NorthFront-G3-68-Libro.pdf" class="nf68download">${icon('down')}Libro PDF</a>
+   <a href="${pilot?'https://northfrontlanguagegroup.github.io/materiales/':'./'}portal/g3-s68.pdf"  download="NorthFront-G3-68-Libro.pdf" class="nf68download">${icon('down')}Libro PDF</a>
   </div>
   <div class="nf68track" aria-label="Página ${lesson+1} de ${total}"><span style="width:${(lesson+1)*100/total}%"></span></div>
   <div class="nf68spread">
@@ -2864,13 +2887,15 @@ function profileView(create=false){
     modalBox('Mi perfil',`<div class="stack"><div><h3>${esc(state.name)}</h3><p class="sub">${esc(group.nombre)} · ${esc(group.nivel)}</p></div>
      <div class="stats"><div><strong>${done}</strong>Estudiadas</div><div><strong>${state.stars.length}</strong>Guardadas</div><div><strong>${count}</strong>Exámenes</div></div>
      ${progress(done,group.sessions.length)}
-     ${profile.cloud?'<p class="notice">Cuenta en línea · Correo confirmado</p>':mailInfo()}
+     ${profile.cloud?`<section class="nf-id"><div>${cloud.badge(profile.badge)}<span><small>Correo confirmado</small><strong>${esc(profile.email)}</strong></span></div>
+      <div class="nf-credit"><span>${Number(state.career?.trips)||0} viajes</span><span>${Number(state.career?.xp)||0} XP</span><span>${Number(state.career?.coins)||0} monedas</span></div></section>
+      ${btn('manageCloud','Mi cuenta y dispositivos','btn solid full')}`:mailInfo()} 
      <div class="checklist">${group.sessions.filter(s=>state.results[s.id]||state.drafts[s.id]).map(s=>btn('result',`Sesión ${s.n}<span>${state.drafts[s.id]?'Continuar':state.results[s.id].best+'/100'} →</span>`,'',s.n)).join('')}</div>
      <p class="sub">${saveError?esc(saveError):pending?'Guardando los cambios…':profile.cloud?'Tus apuntes y viajes se guardan en tu cuenta.':'El avance se conserva en este navegador. Si borras sus datos, pierdes el perfil.'}</p>
      ${profile.cloud?'<p class="tiny muted">'+(profile.remember?'Sesión de hasta 30 días.':'Se pedirá tu contraseña al volver.')+'</p>':rememberBox()+btn('getRecovery','Crear código de recuperación','btn outline full')}
      ${btn('myNotes',icon('book')+'Mis apuntes','btn outline full')}
     ${btn('stars','Ver mis guardadas','btn outline full') }
-     ${btn('signout',icon('exit')+'Cerrar mi perfil','btn solid full')}</div>`);
+     ${btn(profile.cloud?'exit':'signout',icon('exit')+(profile.cloud?'Cerrar sesión':'Cerrar mi perfil'),'btn outline full')}</div>`);
     return;
   }
   modalBox('Mi perfil',`<div class="stack">
@@ -3137,6 +3162,22 @@ document.addEventListener('click',async e=>{
   if(!el||el.disabled)return;
   const v=el.dataset.value,i=Number(v),a=el.dataset.act;
   if(a==='close'){modal.close();return}
+  if(a==='pilotRetry'&&pilot&&!profile){await initialScreen();return}
+  if(pilot&&cloud&&!profile&&(a==='pilotNew'||a==='pilotForgot')){cloud.form(a==='pilotNew'?'new':'forgot');return}
+  if(a==='manageCloud'&&profile?.cloud){
+    const owner=profile;
+    cloud.accountPanel({modal,modalBox,btn,esc,group,owner,
+      active:()=>profile===owner&&modal.open, ready:()=>!pending&&!saveError,
+      openLocal:(name,pass)=>Vault.open(group.id,name,pass,false),
+      refresh(){
+        if(profile!==owner)return;
+        const node=$('header [data-act=profile]');
+        if(node){node.querySelector('.avatar').innerHTML=cloud.badge(owner.badge);node.lastElementChild.textContent=owner.data.name}
+        if(!current&&!liveLab&&$('#list'))$('#list').innerHTML=rows();
+      },
+      back:()=>profileView(), allowLocal:!pilot});
+    return;
+  }
   if(a==='cloud'&&cloud&&!profile){cloud.form('login',group?.id);return}
   if(!group)return;
   switch(a){
@@ -3267,7 +3308,7 @@ document.addEventListener('click',async e=>{
 window.addEventListener('popstate',()=>{
   if(!group)return;
   guardPage();
-  if(modal.open){modal.close();return}
+  if(modal.open){if(!modal.querySelector('[data-copying]'))modal.close();return}
   if(liveLab){exitLab();return}
   if(current){home(true);return}
   modalBox('¿Salir del aula?',`<div class="stack">
@@ -3281,7 +3322,7 @@ window.addEventListener('storage',()=>{
   }
 });
 window.addEventListener('beforeunload',e=>{
-  if(profile&&(saveError||pending)){e.preventDefault();e.returnValue=''}
+  if(profile&&(saveError||pending||modal.querySelector('[data-copying]'))){e.preventDefault();e.returnValue=''}
 });
 window.addEventListener('pageshow',e=>{if(e.persisted)initialScreen()});
 window.addEventListener('pagehide',()=>{stopVoice();releaseMedia()});

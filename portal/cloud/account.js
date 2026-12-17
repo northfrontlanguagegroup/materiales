@@ -6,6 +6,12 @@ const notebook=data=>Object.fromEntries(fields.filter(k=>data[k]!==undefined).ma
 const problem=err=>String(err?.message||'');
 export function explain(err){
   const msg=problem(err);
+  if(msg.includes('NF_CATALOG'))return 'Tu grupo todavía no tiene clases publicadas en el piloto.';
+  if(msg.includes('NF_PROFILE_CONFLICT'))return 'Tu perfil cambió en otro equipo. Vuelve a abrir Mi cuenta antes de editar.';
+  if(msg.includes('NF_PROFILE'))return 'Revisa el nombre y el emblema de tu perfil.';
+  if(/database error saving new user|email address not authorized|email_address_not_authorized/i.test(msg))
+    return 'Este piloto requiere invitación. Usa el correo registrado por tu profesor.';
+  if(/weak_password|password should|password must/i.test(msg))return 'Elige una contraseña más larga y difícil de adivinar.';
   if(msg.includes('NF_ENROLLMENT'))return 'Ese correo no tiene acceso a este grupo. Pide al profesor que revise tu inscripción.';
   if(msg.includes('NF_SESSION'))return 'Tu sesión terminó. Vuelve a entrar con tu correo.';
   if(msg.includes('NF_CONFLICT'))return 'Hay cambios en otro dispositivo. Copia tus apuntes pendientes y vuelve a entrar para recuperar la versión más reciente.';
@@ -45,7 +51,16 @@ export async function openAccount(auth,user,remember,requestedGroup,blank,onExpi
     }
   }
   const account={
-    cloud:true,group:open.group,data,remember,
+    cloud:true,group:open.group,data,remember,email:user.email,badge:open.badge??0,
+    classroom(){return request('nf_classroom',{})},
+    async settings(action='read',changes={}){
+      const result=await request('nf_profile',{p_action:action,p_revision:changes.revision??null,
+        p_alias:changes.name??null,p_badge:changes.badge??null});
+      if(!Number.isSafeInteger(result?.revision)||!Number.isInteger(result.badge)||
+         typeof result.name!=='string'||!Number.isInteger(result.others))throw Error('NF_PROFILE');
+      data.name=result.name;account.badge=result.badge;
+      return result;
+    },
     stop(){closed=true;clearTimeout(clock)},
     save(state){
       const snapshot=structuredClone(notebook(state));

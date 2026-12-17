@@ -1,38 +1,42 @@
-# NorthFront • Cuentas de prueba
+# NorthFront · Piloto privado de cuentas
 
-Esta rama conserva los perfiles locales y agrega cuentas en línea opcionales. La configuración inicial queda apagada. Los datos de alumnos y las credenciales privadas nunca se incluyen en el repositorio.
+La página del piloto es privada y tiene una segunda comprobación de acceso en Supabase. El dueño del sitio entra con ChatGPT, elige **Crear mi cuenta**, escribe el correo inscrito y abre el enlace en el mismo navegador. En el segundo dispositivo usa **Entrar con mi correo**. Se usa una contraseña exclusiva del aula. Si se olvida, se puede solicitar un enlace de recuperación desde el segundo dispositivo.
 
-## Puesta en marcha en pruebas
+El piloto sirve al Grupo 3. Las clases, los libros y las preguntas se obtienen después de comprobar la inscripción. Es una copia del catálogo en la fecha de prueba. El sitio principal conserva el acceso de siempre. Las sesiones de prueba, los datos de alumnos y los secretos de administración quedan fuera del código fuente.
 
-1. Usar un proyecto de Supabase separado de producción. Aplicar las tres migraciones SQL por orden numérico en una base nueva. La primera solo cambió de nombre para que cada migración tenga un identificador único.
-2. Habilitar contraseña y confirmación de correo. Establecer la dirección HTTPS del aula de pruebas en Auth. Autorizar las dos direcciones exactas de retorno con la ruta de esa aula y los sufijos `?nf_auth=confirm` y `?nf_auth=recovery`. El enlace se abre en el navegador que lo pidió. Para enviar a alumnos externos, configurar SMTP y verificar entrega, cuotas y límites.
-3. Registrar únicamente correos de prueba controlados en `private.nf_enrollments`, en minúsculas, con el código del grupo actual. Una inscripción por cuenta. El alta y la baja se hacen desde administración. El correo debe coincidir con el confirmado en Supabase. Ejemplo ficticio para la prueba local:
+## Datos y acceso
 
-```sql
-insert into private.nf_enrollments(email,group_code)
-values ('ruta17@example.com','g3'), ('ruta28@example.com','g3');
-```
+- Supabase Auth verifica el correo y maneja la contraseña. La lista de invitados se administra en la tabla privada de inscripciones. El alta se hace antes del registro. Una cuenta se asocia a un grupo. Dos cuentas pueden tener el mismo apodo.
+- La sesión normal del navegador termina al recargar. El servidor limita la sesión a 12 horas. **Recordarme** amplía el plazo a un máximo de 30 días desde el inicio. Desde **Mi perfil** se puede modificar el nombre y el emblema, consultar el último guardado y cerrar las demás sesiones del aula. La revocación se comprueba en la siguiente operación con el servidor.
+- El cuaderno guarda favoritos, marcas, posiciones, apuntes, borradores y autoevaluaciones. Las calificaciones de autoevaluación sirven para estudiar. Los viajes, las piezas, las compras y las recompensas se validan en el servidor por separado. Un cambio simultáneo en otro dispositivo produce un aviso. Copiar los apuntes pendientes antes de volver a entrar.
+- El viaje se recupera al iniciar sesión. La práctica de radio, parejas, andén y convoy en línea se limita a la visita. El primer viaje a Dallas tiene cinco paradas. El servidor valida el pago por destino y semana de Nuevo Laredo.
+- La utilidad para copiar un perfil anterior requiere el navegador y dominio de origen, la contraseña local y el mismo correo verificado. Solicita confirmación, omite conflictos y conserva los intentos de las autoevaluaciones compatibles. El piloto privado está en otro dominio y no ofrece esa copia. Los datos originales siguen donde estaban. No se importan saldos ni viajes del dispositivo.
 
-4. En el entorno de pruebas, definir en `portal/cloud/config.js` la URL del proyecto y su clave pública `sb_publishable_` según el ejemplo del archivo. La clave de servicio, la contraseña de la base y los datos de inscripción se mantienen fuera del sitio. Usar la misma compilación Jekyll del aula. Para desactivar el acceso nuevo, volver a `export const config = null;`.
-5. Probar registro, confirmación y recuperación reales. Con dos celulares y una misma cuenta, salir de Dallas después de una parada, retomar en el otro celular y cotejar avance, monedas, XP, taller y apuntes. Volver a la primera cuenta tras comprobar que la segunda no ve sus datos. Probar también cerrar sesión y volver a entrar.
+## Despliegue de pruebas
 
-## Alcance
+El proyecto alojado ya tiene aplicadas las cinco migraciones. No volver a aplicarlas sobre ese proyecto. El servicio asignó sus versiones de instalación en orden cronológico. Las tres primeras conservan los identificadores históricos del repositorio. La cuarta adapta la función de carrera existente en instalaciones nuevas. La instalación alojada ya usa la función privada.
 
-La sesión recordada dura hasta 30 días desde el inicio. Por defecto se mantiene en memoria hasta recargar o salir y el servidor limita ese acceso a 12 horas. Al cambiar de equipo se lee el avance al entrar. Los cambios simultáneos se rechazan si la revisión ya cambió. Conservar los apuntes pendientes antes de salir. En la carrera se puede actualizar el viaje desde el tablero.
+1. Para una instalación independiente, usar un proyecto vacío y exclusivo para pruebas, aplicar las cinco migraciones por orden y mantener el esquema privado fuera de la API. El filtro de registro limita todas las altas del proyecto a invitados. Para dar acceso agregar el correo normalizado y el código del grupo en la tabla privada de inscripciones. Desactivar la fila para retirar acceso sin eliminar progreso.
+2. Mantener la confirmación de correo y contraseña activas. En Auth, definir la dirección HTTPS de la raíz del piloto y permitir únicamente los retornos con sufijos `?nf_auth=confirm` y `?nf_auth=recovery`. Configurar y probar SMTP antes de invitar alumnos externos. Proteger el sitio con acceso exclusivo para su propietario.
+3. Con Node 22 o superior, `node tests/cloud-classroom.mjs index.html catalog` genera datos privados del curso por salida estándar. Transferirlos directamente con parámetros a la columna JSON de la fila de Grupo 3 de la tabla privada de aulas. Evitar registros y archivos públicos. La portada se extrae por separado. El portal solo usa una clave pública de proyecto vinculada al origen del piloto en `portal/cloud/config.js`.
+4. `node tests/build-private-pilot.mjs index.html /ruta/al/sitio/dist` prepara el sitio estático en un directorio de salida vacío. Incluye el SDK con integridad comprobada. Solo desplegarlo en el sitio privado. La dirección del aula habitual sigue fuera de la configuración.
+5. Para retirar el piloto basta con retirar su publicación privada y desactivar las inscripciones de prueba. No se requiere modificar la página principal o borrar los datos.
 
-El servidor valida las paradas contra su catálogo, acredita una entrega por destino y semana de Nuevo Laredo, valida piezas y descuenta compras. Los ejercicios de radio, parejas, andén y convoy son práctica de la visita en línea. Los apuntes y autoevaluaciones se sincronizan por separado y no acreditan recompensas. La importación de partidas locales preexistentes queda pendiente de validación y consentimiento. No se sobreescribe ni borra el perfil anterior. El acceso clásico al contenido del aula conserva su comportamiento previo.
+## Pruebas
 
-## Pruebas reproducibles sin red tras instalar dependencias
-
-Con Node 22 o superior, Playwright y Chromium disponibles, desde la raíz del repositorio:
+Con Playwright y Chromium disponibles, desde la raíz del repositorio se ejecutan las siguientes pruebas. Se puede indicar el ejecutable con CHROMIUM_PATH.
 
 ```sh
 npm install --prefix /tmp/northfront-tests --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3 @supabase/supabase-js@2.120.1
 export PGLITE_DIR=/tmp/northfront-tests SUPABASE_JS_DIR=/tmp/northfront-tests
 node tests/cloud-run.mjs
 node tests/cloud-auth.test.mjs
+node tests/cloud-devices.test.mjs
 node tests/cloud-game.test.mjs
 node tests/cloud-portal.test.mjs
+node --test tests/cloud-transfer.test.mjs
 ```
 
-Se puede indicar el ejecutable con CHROMIUM_PATH. Los ensayos usan PostgreSQL local con identidades ficticias y respuestas HTTP simuladas. Queda por verificar el servicio alojado, los correos y los equipos físicos antes de abrir el piloto.
+Las pruebas de navegador usan el SDK real, dos contextos móviles independientes, PostgreSQL local y un proveedor de identidad simulado. Solo usan identidades de ejemplo. Las pruebas SQL se ejecutan con transacciones reversibles. No ejecutar las pruebas de desarrollo sobre datos de alumnos.
+
+Para validar el piloto con una cuenta nueva, confirmar el correo, añadir un favorito y una nota, editar el emblema e iniciar Dallas. Tras la primera parada, abrir la misma cuenta en otro navegador, confirmar la nota y terminar la entrega. Volver a entrar en el primero y cotejar el saldo. Comprobar recuperación de contraseña y cierre de las demás sesiones antes de abrir el piloto a otros usuarios.

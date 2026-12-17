@@ -97,7 +97,7 @@ async function phone(width){
 }
 
 try{
-  await db.exec("insert into auth.users(email,email_confirmed_at) values ('ruta17@example.com',now()); insert into private.nf_enrollments(email,group_code) values('ruta17@example.com','g3')");
+  await db.exec("insert into private.nf_enrollments(email,group_code) values('ruta17@example.com','g3'); insert into auth.users(email,email_confirmed_at) values ('ruta17@example.com',now())");
   const a=await phone(390),b=await phone(412);
   await a.run('double','solve');
   assert.equal(calls.filter(v=>v==='start').length,1);

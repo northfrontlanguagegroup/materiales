@@ -1,11 +1,11 @@
 begin;
+insert into private.nf_enrollments(email,group_code) values
+('ruta17@example.com','g3'),('ruta28@example.com','g4');
 insert into auth.users(id,email,email_confirmed_at) values
 ('00000000-0000-4000-8000-000000000017','ruta17@example.com',now()),
 ('00000000-0000-4000-8000-000000000028','ruta28@example.com',null);
 insert into auth.sessions(id,user_id)
-select ('10000000'||substr(id::text,9))::uuid,id from auth.users;
-insert into private.nf_enrollments(email,group_code) values
-('ruta17@example.com','g3'),('ruta28@example.com','g4');
+select ('10000000'||substr(id::text,9))::uuid,id from auth.users where id in ('00000000-0000-4000-8000-000000000017','00000000-0000-4000-8000-000000000028');
 create function pg_temp.reject(cmd text, why text) returns void language plpgsql as $$
 begin
   begin execute cmd;
@@ -45,7 +45,7 @@ do $$ declare r jsonb; begin
     or (r->>'expiresAt')::timestamptz<>now()+interval '720 hours' then raise exception 'restore'; end if;
 end $$;
 reset role;
-update private.nf_sessions set expires_at=now();
+update private.nf_sessions set expires_at=now() where student='00000000-0000-4000-8000-000000000017';
 set local role authenticated;
 select pg_temp.reject($q$select public.nf_open('Ruta17',null,true)$q$,'NF_SESSION');
 select pg_temp.reject($q$select public.nf_save(1,'{}')$q$,'NF_SESSION');

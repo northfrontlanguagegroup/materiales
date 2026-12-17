@@ -24,7 +24,24 @@ revoke all on all tables in schema private from public, anon, authenticated;
 -- Reading through the API must also honor enrollment and session lifetime.
 revoke all on public.student_profiles,public.student_progress,public.reward_ledger from public,anon,authenticated;
 
-create function public.nf_student() returns uuid language plpgsql stable
+alter table private.nf_enrollments enable row level security;
+alter table private.nf_sessions enable row level security;
+alter table private.nf_notebooks enable row level security;
+create index nf_sessions_student_idx on private.nf_sessions(student);
+-- The project is dedicated to the pilot. Refuse uninvited Auth registrations
+-- before an account or an email is issued. Recheck on every classroom call.
+create function private.nf_invited() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+  if not exists(select 1 from private.nf_enrollments e
+       where e.email=lower(new.email) and e.active and e.student is null)
+  then raise exception 'NF_ENROLLMENT'; end if;
+  return new;
+end $$;
+revoke all on function private.nf_invited() from public,anon,authenticated;
+create trigger nf_invited before insert on auth.users for each row execute function private.nf_invited();
+
+create function private.nf_student() returns uuid language plpgsql stable
 security definer set search_path='' as $$
 declare student_id uuid := auth.uid();
 begin
@@ -40,9 +57,9 @@ begin
   ) then raise exception 'NF_SESSION'; end if;
   return student_id;
 end $$;
-revoke all on function public.nf_student() from public, anon, authenticated;
+revoke all on function private.nf_student() from public, anon, authenticated;
 
-create function public.nf_open(p_alias text,p_group text,p_remember boolean)
+create function private.nf_open(p_alias text,p_group text,p_remember boolean)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
   uid uuid := auth.uid();
@@ -69,9 +86,9 @@ begin
   insert into private.nf_sessions(sid,student,expires_at)
     values(session_id,uid,since+case when p_remember then interval '720 hours' else interval '12 hours' end)
     on conflict do nothing;
-  perform public.nf_student();
+  perform private.nf_student();
   insert into private.nf_notebooks(student) values(uid) on conflict do nothing;
-  select jsonb_build_object('name',p.display_name,'group',p.group_code,'data',n.data,
+  select jsonb_build_object('name',p.display_name,'badge',p.badge,'group',p.group_code,'data',n.data,
     'revision',n.revision,'expiresAt',t.expires_at,'userId',uid) into output
     from public.student_profiles p join private.nf_notebooks n on n.student=p.user_id
     join private.nf_sessions t on t.student=p.user_id and t.sid=session_id
@@ -81,10 +98,10 @@ end $$;
 
 -- Personal study notes and self-assessments only. A notebook is not proof
 -- of a score or purchase and can never credit coins or XP.
-create function public.nf_save(p_revision bigint,p_data jsonb)
+create function private.nf_save(p_revision bigint,p_data jsonb)
 returns bigint language plpgsql security definer set search_path='' as $$
 declare
-  uid uuid := public.nf_student();
+  uid uuid := private.nf_student();
   next_revision bigint;
 begin
   if p_data is null or jsonb_typeof(p_data)<>'object' or octet_length(p_data::text)>524288
@@ -99,8 +116,25 @@ begin
   if not found then raise exception 'NF_CONFLICT'; end if;
   return next_revision;
 end $$;
-create function public.nf_close() returns void language sql security definer set search_path='' as $$
+create function private.nf_close() returns void language sql security definer set search_path='' as $$
   update private.nf_sessions set closed=true where student=auth.uid() and sid=(auth.jwt()->>'session_id')::uuid
 $$;
-revoke all on function public.nf_open(text,text,boolean),public.nf_save(bigint,jsonb),public.nf_close() from public,anon;
-grant execute on function public.nf_open(text,text,boolean),public.nf_save(bigint,jsonb),public.nf_close() to authenticated;
+revoke all on function private.nf_open(text,text,boolean),private.nf_save(bigint,jsonb),private.nf_close() from public,anon;
+grant execute on function private.nf_open(text,text,boolean),private.nf_save(bigint,jsonb),private.nf_close() to authenticated;
+
+-- The Data API exposes only invoker wrappers. Authenticated callers may run
+-- the checked routines in the unexposed schema, never access its tables.
+grant usage on schema private to authenticated;
+create function public.nf_open(p_alias text,p_group text,p_remember boolean)
+returns jsonb language sql security invoker set search_path='' as $$
+  select private.nf_open(p_alias,p_group,p_remember)
+$$;
+create function public.nf_save(p_revision bigint,p_data jsonb)
+returns bigint language sql security invoker set search_path='' as $$
+  select private.nf_save(p_revision,p_data)
+$$;
+create function public.nf_close() returns void language sql security invoker set search_path='' as $$
+  select private.nf_close()
+$$;
+revoke all on function public.nf_open(text,text,boolean), public.nf_save(bigint,jsonb), public.nf_close() from public,anon;
+grant execute on function public.nf_open(text,text,boolean), public.nf_save(bigint,jsonb), public.nf_close() to authenticated;

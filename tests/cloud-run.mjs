@@ -48,7 +48,14 @@ alter default privileges in schema public grant all on sequences to anon, authen
 `;
 
 async function executeFile(db, file) {
-  const sql = await readFile(join(root, file), 'utf8');
+  let sql = await readFile(join(root, file), 'utf8');
+  if (file === 'tests/cloud-career.sql') {
+    // The historical game fixture predates invitation-only registration.
+    // Install its enrollment rows first, without modifying its answer bank.
+    const enroll = sql.match(/insert into private[.]nf_enrollments[^;]+;/i)?.[0];
+    if (!enroll) throw Error('Missing career fixture enrollment');
+    sql = sql.replace(enroll, '').replace('insert into auth.users', enroll+'\ninsert into auth.users');
+  }
   try {
     await db.exec(sql);
   } catch (error) {

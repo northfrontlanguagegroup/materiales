@@ -1,3 +1,4 @@
+import {badge, accountPanel} from './profile.js';
 import {config} from './config.js';
 import {createCloudAuth} from './auth.js';
 import {openAccount,explain} from './account.js';
@@ -34,13 +35,17 @@ export async function connect({modal,modalBox,btn,blank,accept,expire,isGroupKey
         ${reset?'':'<div><label for="cloudEmail">Correo</label><input type="email" id="cloudEmail" autocapitalize="off" spellcheck="false" autocomplete="username" maxlength="254" required></div>'}
         ${send?'':password('cloudPassword',login?'Contraseña personal':'Contraseña nueva · mínimo 10 caracteres')}
         ${signup||reset?password('cloudRepeat','Repite la contraseña'):''}
-        ${signup?'<p class="tiny muted">Tu cuenta nueva guardará apuntes, avances y viajes en línea. Tu perfil anterior seguirá en este navegador.</p>':''}
+        ${signup?'<p class="tiny muted">Tu correo identifica tu cuenta, aunque alguien más tenga el mismo apodo. Guardaremos tus apuntes, exámenes y viajes. Usa una contraseña exclusiva.</p>':''}
         ${login?'<label class="reveal"><input id="cloudRemember" type="checkbox">Recordarme 30 días en mi teléfono personal</label>':''}
+        ${send?'':'<label class="reveal"><input type="checkbox" id="cloudShow">Mostrar contraseña</label>'}
         <div class="error" role="alert"></div>
         <button class="btn primary full" type="submit">${label}</button>
         ${login?btn('cloudNew','Crear cuenta con correo','btn outline full')+btn('cloudForgot','Olvidé mi contraseña','textbtn'):reset?'':btn('cloudLogin','Ya tengo cuenta','textbtn')}
       </form>`);
     const ui=modal.querySelector('#cloudForm'),find=id=>ui.querySelector('#cloud'+id);
+    if(!send)find('Show').onchange=()=>{
+      for(const id of ['Password','Repeat'])if(find(id))find(id).type=find('Show').checked?'text':'password';
+    };
     if(login){
       findByAction('cloudNew').onclick=()=>form('new',course);
       findByAction('cloudForgot').onclick=()=>form('forgot',course);
@@ -71,18 +76,22 @@ export async function connect({modal,modalBox,btn,blank,accept,expire,isGroupKey
         if(reset){await auth.changePassword(pass);resetting=false}
         if(!current())return;
         modalBox(reset?'Contraseña actualizada':'Revisa tu correo',`<div class="stack">
-          <p>${reset?'Ya puedes entrar con tu contraseña nueva.':'Si tu correo es válido para este paso, recibirás un enlace. Ábrelo en este navegador y revisa también el correo no deseado.'}</p>
+          <p>${reset?'Ya puedes entrar con tu contraseña nueva.':'Si tu correo está habilitado, recibirás un enlace de Supabase. Ábrelo en el navegador donde lo solicitaste. Si usas Gmail en el celular, elige Abrir en el navegador. Revisa también la carpeta de spam.'}</p>
           ${btn('cloudLogin','Volver al acceso','btn primary full')}</div>`);
         modal.querySelector('[data-act=cloudLogin]').onclick=()=>form('login',course);
       }catch(err){error.textContent=explain(err)}
       finally{busy=false;submit.disabled=false;submit.textContent=label}
     };
   }
+  document.addEventListener('visibilitychange',()=>{
+    const show=modal.querySelector('#cloudShow');
+    if(document.hidden&&show?.checked){show.checked=false;show.onchange()}
+  });
   modal.addEventListener('close',()=>{
     if(resetting&&!busy){resetting=false;void auth.signOut().catch(()=>{})}
   });
   return {
-    form,quit,
+    form,quit,badge,accountPanel,
     async resume(isCurrent){
       const result=await auth.resume();
       if(!result)return false;
