@@ -66,7 +66,7 @@ const drawing = `<svg class="nfr-chart" viewBox="0 0 520 370" aria-hidden="true"
 </g><path d="M-24-17l6-13h5l-6 13zm8 0 6-13h5l-6 13z" fill="#008072"/>
 <use href="#nfr-w" x="-32" y="-4"/><use href="#nfr-w" x="-20" y="-4"/><use href="#nfr-w" x="11" y="-4"/><use href="#nfr-w" x="32" y="-4"/>
 </g></svg>`;
-window.NFRuta = function mount(element, {onFinish,onExit}) {
+window.NFRuta = function mount(element, {onFinish,onExit,speakLine,stopLine}) {
   element.innerHTML=`<section class="nfr" lang="es">
     <div class="nfr-head"><button type="button" data-nfr="exit">← Volver</button><span>Grupo 4 · 3 dic 2026</span></div>
     <h1>En ruta con el oficial</h1>
@@ -100,25 +100,8 @@ window.NFRuta = function mount(element, {onFinish,onExit}) {
   const button=(cmd,label,cls='',more='')=>`<button type="button" class="nfr-${cls}" data-nfr="${cmd}" ${more}>${label}</button>`;
   const audio=(q,k)=>`<div class="nfr-voice">${[0,1].map(s=>button('listen',s?'Lento':'<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M3 1v14l11-7z"/></svg> Escuchar','play',`data-line="${q}" data-slow="${s}" aria-label="${s?'Escuchar lento':'Escuchar'} · ${k}"`)).join('')}</div>`;
   const note='<p class="nfr-note" role="status"></p>';
-  function stop(){
-    if(voice){voice=null;window.speechSynthesis?.cancel()}
-    $('.nfr-saying')?.classList.remove('nfr-saying');
-  }
-  function speak(b){
-    const fallback=()=>{$('.nfr-note').textContent='Sin voz en inglés. Lee la frase en voz alta.'};
-    try{
-      const synth=window.speechSynthesis;
-      const u=new SpeechSynthesisUtterance(b.dataset.line);
-      const voices=synth.getVoices(),en=voices.filter(v=>/^en\b/i.test(v.lang));
-      if(voices.length&&!en.length)return fallback();
-      u.lang='en-US';u.rate=b.dataset.slow==='1' ? .64 : 1;
-      if(en.length)u.voice=en.find(v=>v.lang==='en-US')||en[0];
-      u.onerror=()=>{if(voice===u){stop();fallback()}};
-      u.onend=()=>{if(voice===u){voice=null;b.classList.remove('nfr-saying')}};
-      voice=u;b.classList.add('nfr-saying');$('.nfr-note').textContent='';
-      synth.speak(u);
-    }catch{stop();fallback()}
-  }
+  function stop(){stopLine()}
+  function speak(b){speakLine(b.dataset.line,b.dataset.slow==='1',b)}
   function labels(hit=-1){
     $('.nfr-marks').innerHTML=places.map(([name,role],i)=>!answered&&initial()
       ?button(i,name,'pin',`aria-label="${name} · ${role}"`)
@@ -171,6 +154,7 @@ window.NFRuta = function mount(element, {onFinish,onExit}) {
   });
   drive();ask();
 };
+window.NFRuta.map=drawing;
 })();
 ;
 (async () => {
@@ -689,7 +673,170 @@ function record(){
     saveError=e.message;toast(e.message);return false;
   }).finally(()=>{pending=Math.max(0,pending-1);syncStatus()});
 }
-function stopVoice(){window.speechSynthesis?.cancel()}
+// Audio is served from this site. play() runs in the actual click handler,
+// so an in-app Android browser needs no speech engine or autoplay permission.
+const voiceIDs={
+  "How heavy is your load?": "000",
+  "The weight of the load is 78,000 pounds.": "001",
+  "How long is your trailer?": "002",
+  "My trailer is 53 feet long.": "003",
+  "How many hours have you been driving today?": "004",
+  "I have been driving for four hours.": "005",
+  "How far is the nearest truck stop?": "006",
+  "It is five miles away.": "007",
+  "Can I see your CDL and your medical card?": "008",
+  "Here are both documents.": "009",
+  "Where did you load?": "010",
+  "I loaded in Laredo.": "011",
+  "What is your nationality?": "012",
+  "My nationality is Mexican.": "013",
+  "What do you do?": "014",
+  "I am a driver.": "015",
+  "Are you driving right now?": "016",
+  "No, I am not driving right now.": "017",
+  "Do you need glasses?": "018",
+  "No, I don't need glasses.": "019",
+  "Have you been in a driving accident?": "020",
+  "No, I haven't.": "021",
+  "How many driving hours do you have left?": "022",
+  "I have four hours left.": "023",
+  "No, I don’t need glasses.": "024",
+  "Where are you from?": "025",
+  "I am from Mexico.": "026",
+  "Where are you coming from?": "027",
+  "I am coming from Laredo.": "028",
+  "Where are you going to?": "029",
+  "I am going to Dallas.": "030",
+  "Do you have the seal?": "031",
+  "No, I don't have the seal.": "032",
+  "Can you sleep?": "033",
+  "No, I cannot sleep.": "034",
+  "How many hours have you driven today?": "035",
+  "I have driven four hours today.": "036",
+  "Water": "037",
+  "How much water?": "038",
+  "Bottles of water": "039",
+  "How many bottles of water?": "040",
+  "Time": "041",
+  "How much time?": "042",
+  "Minutes": "043",
+  "How many minutes?": "044",
+  "Do you have medical insurance?": "045",
+  "Yes, I have medical insurance.": "046",
+  "What do you say when someone sneezes?": "047",
+  "Bless you!": "048",
+  "What is the plural of tooth?": "049",
+  "The plural of tooth is teeth.": "050",
+  "Where is your forearm?": "051",
+  "Between my elbow and my hand.": "052",
+  "What do you call the money you pay for insurance?": "053",
+  "The premium.": "054",
+  "Where is your medical card?": "055",
+  "It is in my wallet.": "056",
+  "What do you call the part of your arm between your elbow and your hand?": "057",
+  "It is called the forearm.": "058",
+  "The weight of the load is 15 tons.": "059",
+  "How long have you been a driver?": "060",
+  "I have been a driver for four years.": "061",
+  "When did you weigh your load?": "062",
+  "I weighed it two hours ago.": "063",
+  "How long have you been waiting?": "064",
+  "I have been waiting for an hour.": "065",
+  "When did you start driving?": "066",
+  "I started four years ago.": "067",
+  "When did you get married?": "068",
+  "I got married 15 years ago.": "069",
+  "The seal": "070",
+  "I don’t have the seal.": "071",
+  "Sleep": "072",
+  "I don’t sleep eight hours.": "073",
+  "Trailers": "074",
+  "Trailers shouldn’t stay in this area.": "075",
+  "Permission": "076",
+  "I may not leave the area.": "077",
+  "Where are you from? I am from Mexico.": "078",
+  "Where are you coming from? I am coming from Laredo.": "079",
+  "Where are you going to? I am going to Dallas.": "080",
+  "How much sand?": "081",
+  "How much rice?": "082",
+  "How much paper is on this load?": "083",
+  "How much money?": "084",
+  "How many dollars?": "085",
+  "How many pesos?": "086",
+  "How many bills?": "087",
+  "What would you do if you could not find the correct warehouse to deliver your load?": "088",
+  "I would call my dispatcher.": "089",
+  "How many hours do you have left on your clock?": "090",
+  "I have five hours left.": "091",
+  "How far is the nearest gas station?": "092",
+  "It is ten miles away.": "093",
+  "Which gas station is closer, the one on the left or the one on the right?": "094",
+  "The one on the right is closer than the one on the left.": "095",
+  "How would you ask me to speak more slowly?": "096",
+  "Could you speak more slowly, please?": "097",
+  "What is the name of this sign?": "098",
+  "It is a right turn sign.": "099",
+  "What does this sign mean?": "100",
+  "This sign means that passing is not permitted.": "101",
+  "What kind of sign is this?": "102",
+  "It is a warning sign.": "103",
+  "What would you do if you saw this sign?": "104",
+  "I would not enter this road.": "105",
+  "What does this sign tell you about the road ahead?": "106",
+  "This sign means that there is a stop sign ahead.": "107",
+  "How long is your trailer, and how heavy is your load?": "108",
+  "My trailer is 53 feet long, and my load weighs 78,000 pounds.": "109",
+  "Please pull into the inspection bay.": "110",
+  "I will pull into the inspection bay.": "111",
+  "Your mudflap is missing. What will you do?": "112",
+  "I will get it replaced right away.": "113",
+  "How many hours until your appointment?": "114",
+  "My appointment is in seven hours.": "115",
+  "Your brakes are out of adjustment. What will you do?": "116",
+  "I will get them fixed right away.": "117"
+};
+let channel=null;
+function stopVoice(){
+  const prev=channel;channel=null;
+  if(!prev)return;
+  prev.player.pause();
+  prev.button?.classList.remove('voicePlaying');
+  prev.button?.removeAttribute('aria-busy');
+  prev.player.removeAttribute('src');prev.player.load();
+}
+function speaker(text,slow=false,button=null){
+  stopVoice();
+  const clip=voiceIDs[text];
+  if(!clip){toast('No se encontró esta frase. Vuelve a abrir el aula.');return}
+  const src='./portal/audio/'+clip+'.mp3?v=2';
+  const player=new Audio();
+  const owner=channel={player,button};
+  let fallbackShown=false;
+  const fail=()=>{
+    if(channel!==owner||fallbackShown)return;
+    fallbackShown=true;
+    stopVoice();
+    const en=group?.id==='av';
+    const playText=en?'Try the player or open the MP3 directly.':'Prueba el reproductor o abre el MP3 directamente.';
+    modalBox(en?'Listen':'Escuchar',`<div class="stack"><strong lang="en">${esc(text)}</strong><p class="sub">${playText}</p><audio controls playsinline preload="auto" style="width:100%" src="${src}"></audio>${external(src,en?'Open MP3':'Abrir MP3','outline')}</div>`);
+    const control=modal.querySelector('audio');
+    if(control){
+      control.playbackRate=slow ? .76 : 1;
+      modal.addEventListener('close',()=>{control.pause();control.removeAttribute('src');control.load()},{once:true});
+    }
+  };
+  player.preload='auto';player.setAttribute('playsinline','');
+  player.addEventListener('error',fail,{once:true});
+  player.onended=()=>{if(channel===owner)stopVoice()};
+  player.onplaying=()=>{if(channel===owner)button?.removeAttribute('aria-busy')};
+  button?.classList.add('voicePlaying');button?.setAttribute('aria-busy','true');
+  player.src=src;
+  player.defaultPlaybackRate=player.playbackRate=slow ? .76 : 1;
+  player.preservesPitch=true;
+  try{player.play()?.catch(fail)}catch{fail()}
+}
+
+
 function setPage(html,focus=true){
   releaseMedia();releaseMedia=()=>{};
   stopVoice();root.innerHTML=html;syncStatus();
@@ -790,22 +937,1018 @@ const training=(specific=null)=>{if(group.id==='g4'&&specific!==29&&group.sessio
 const roadBadge=`<svg viewBox="0 0 84 62" aria-hidden="true"><path d="M0 46 20 27l9 6L46 9l38 39" fill="#6eb1a0"/><path d="m12 30 11-10 8 6 7-7 20 19" fill="#c0dcaa"/><path d="M0 36q40-9 84 0v26H0" fill="#aed2aa"/><path d="M0 60Q89 43 40 37T60 15" stroke="white" stroke-width="10" fill="none"/><path d="M0 60Q89 43 40 37T60 15" stroke="#123654" stroke-width="6" fill="none"/><path d="M0 60Q89 43 40 37T60 15" stroke="#ffcd61" stroke-dasharray="5 4" fill="none"/><path d="M57 30C53 25 45 17 45 12a12 12 0 1 1 24 0q0 6-12 18" fill="#f6ae28" stroke="#15354f" stroke-width="2"/><circle cx="57" cy="12" r="5" fill="#fff"/></svg>`;
 const soundBadge=`<svg viewBox="0 0 82 60" aria-hidden="true"><g fill="none" stroke="#48d5c4" stroke-width="4" stroke-linecap="round">${[5,12,24,12,36,23,48,31,13,24,10,5].map((h,i)=>`<path d="M${8+6*i} ${30-h/2}v${h}"/>`).join('')}</g></svg>`;
 let liveLab=null, releaseMedia=()=>{};
+const roads={
+  "g2": {
+    "title": "Punto de inspección",
+    "stops": [
+      [
+        "What is your nationality?",
+        "My nationality is Mexican.",
+        "I am from Dallas.",
+        "I am a driver.",
+        "Te preguntan por nacionalidad, no por la ciudad ni el oficio."
+      ],
+      [
+        "What do you do?",
+        "I am a driver.",
+        "I am from Mexico.",
+        "I am in Texas.",
+        "Se trata de tu oficio. «Driver» es la persona que maneja."
+      ],
+      [
+        "Are you driving right now?",
+        "No, I am not driving right now.",
+        "No, I don't drive yesterday.",
+        "I drive tomorrow.",
+        "Estás estacionado. Responde a «are you» con «I am not»."
+      ],
+      [
+        "Do you need glasses?",
+        "No, I don't need glasses.",
+        "No, I am not need glasses.",
+        "No, I doesn't need glasses.",
+        "En este ejemplo no usas lentes. Con «I» usa «don’t» seguido del verbo base."
+      ],
+      [
+        "Have you been in a driving accident?",
+        "No, I haven't.",
+        "No, I am not.",
+        "No, I wasn't.",
+        "Responde con el mismo auxiliar. La pregunta empieza con «have»."
+      ],
+      [
+        "How many driving hours do you have left?",
+        "I have four hours left.",
+        "I drove four hours ago.",
+        "I am four hours away.",
+        "En el ejemplo quedan cuatro horas. «Left» indica lo que queda."
+      ]
+    ]
+  },
+  "g3": {
+    "title": "Carga y medidas",
+    "stops": [
+      [
+        "How heavy is your load?",
+        "The weight of the load is 78,000 pounds.",
+        "My trailer is 53 feet long.",
+        "I have four hours left.",
+        "«How heavy» pide el peso. Aquí se expresa en libras."
+      ],
+      [
+        "How long is your trailer?",
+        "My trailer is 53 feet long.",
+        "My trailer has 53 feet long.",
+        "My trailer is 53 pounds.",
+        "Para la medida usa «is» y cierra con «long»."
+      ],
+      [
+        "How many hours have you been driving today?",
+        "I have been driving for four hours.",
+        "I have four hours left.",
+        "Four miles away.",
+        "Pregunta por la duración hasta ahora. Usa «for» con el periodo."
+      ],
+      [
+        "How far is the nearest truck stop?",
+        "It is five miles away.",
+        "It is five feet tall.",
+        "I have five hours left.",
+        "«How far» pregunta por distancia. Escucha «miles away»."
+      ],
+      [
+        "Can I see your CDL and your medical card?",
+        "Here are both documents.",
+        "Here is my spare tire.",
+        "My trailer is 53 feet long.",
+        "El oficial pide dos documentos. «Both» significa ambos."
+      ],
+      [
+        "Where did you load?",
+        "I loaded in Laredo.",
+        "I loaded four hours ago.",
+        "I loaded paper rolls.",
+        "«Where» pide un lugar. «When» pediría el momento."
+      ]
+    ]
+  },
+  "g4": {
+    "title": "Origen y destino",
+    "stops": [
+      [
+        "Where are you from?",
+        "I am from Mexico.",
+        "I am going to Dallas.",
+        "I am coming from Laredo.",
+        "«From» indica el origen."
+      ],
+      [
+        "Where are you coming from?",
+        "I am coming from Laredo.",
+        "I am from Mexico.",
+        "I am going to Dallas.",
+        "«Coming from» indica de dónde vienes."
+      ],
+      [
+        "Where are you going to?",
+        "I am going to Dallas.",
+        "I am coming from Laredo.",
+        "I am from Mexico.",
+        "«Going to» indica hacia dónde vas."
+      ],
+      [
+        "Do you have the seal?",
+        "No, I don't have the seal.",
+        "No, I am not have the seal.",
+        "No, I doesn't have the seal.",
+        "«Do» es el auxiliar y «have» es el verbo."
+      ],
+      [
+        "Can you sleep?",
+        "No, I cannot sleep.",
+        "No, I am not sleep.",
+        "No, I cannot sleeping.",
+        "Para negar «can» usa «cannot» y después el verbo base."
+      ],
+      [
+        "How many hours have you driven today?",
+        "I have driven four hours today.",
+        "I have four hours left.",
+        "I drive tomorrow.",
+        "«Have driven» expresa cuánto has manejado. «Left» sería lo que queda."
+      ]
+    ]
+  },
+  "av": {
+    "title": "On the road",
+    "stops": [
+      [
+        "Do you have medical insurance?",
+        "Yes, I have medical insurance.",
+        "Yes, I am medical insurance.",
+        "I work in a warehouse.",
+        "The question asks about coverage. Use “have” in your reply."
+      ],
+      [
+        "What do you say when someone sneezes?",
+        "Bless you!",
+        "Bless your!",
+        "Bless yours!",
+        "Use the object pronoun “you”."
+      ],
+      [
+        "What is the plural of tooth?",
+        "The plural of tooth is teeth.",
+        "The plural is tooths.",
+        "The plural is teeths.",
+        "The vowel changes. Do not add an extra ending."
+      ],
+      [
+        "Where is your forearm?",
+        "Between my elbow and my hand.",
+        "Above my eyebrows.",
+        "Between my ankle and my knee.",
+        "Forearm and forehead are different parts of the body."
+      ],
+      [
+        "What do you call the money you pay for insurance?",
+        "The premium.",
+        "The receipt.",
+        "The salary.",
+        "The premium is the payment for coverage."
+      ],
+      [
+        "Where is your medical card?",
+        "It is in my wallet.",
+        "It is still valid.",
+        "It is my medical card.",
+        "“Where” asks for location. Answer with a place."
+      ]
+    ]
+  },
+  "individual": {
+    "title": "Carga y experiencia",
+    "stops": [
+      [
+        "How heavy is your load?",
+        "The weight of the load is 15 tons.",
+        "I have been driving for four years.",
+        "I am going to Dallas.",
+        "«Weight» significa peso. Identifica las toneladas."
+      ],
+      [
+        "How long have you been a driver?",
+        "I have been a driver for four years.",
+        "I am a driver since four years.",
+        "I have been a driver ago.",
+        "«For» introduce la duración."
+      ],
+      [
+        "When did you weigh your load?",
+        "I weighed it two hours ago.",
+        "It weighs 15 tons.",
+        "I have two hours left.",
+        "«When» pregunta cuándo ocurrió. «Ago» se coloca al final."
+      ],
+      [
+        "Where did you load?",
+        "I loaded in Laredo.",
+        "I loaded two hours ago.",
+        "I loaded 15 tons.",
+        "«Where» pide el lugar."
+      ],
+      [
+        "How long have you been waiting?",
+        "I have been waiting for an hour.",
+        "I wait since an hour.",
+        "I waited for tomorrow.",
+        "«Have been waiting» indica que has estado esperando."
+      ],
+      [
+        "When did you start driving?",
+        "I started four years ago.",
+        "I started for four years.",
+        "I started since four years.",
+        "Usa «ago» con el evento que empezó en el pasado."
+      ]
+    ]
+  }
+};
+function routeKey(){return Object.prototype.hasOwnProperty.call(roads,group.id)?group.id:'individual'}
+function roadTrip(){
+ const key=routeKey(), en=key==='av', say=(es,eng)=>en?eng:es;
+ const lab=$('#lab'), game=roads[key], cards=game.stops;
+ const cues=({
+  g2:['Nacionalidad mexicana','Operador de tráiler','Estás estacionado','En este caso no usas lentes','Sin accidentes previos','Quedan cuatro horas'],
+  g3:['Peso de carga · 78,000 lb','Longitud de caja · 53 pies','Manejo de hoy · 4 horas','Parada a 5 millas','Entrega los dos documentos','Cargaste en Laredo'],
+  g4:['México','Salida en Laredo','Entrega en Dallas','No tienes el sello','No puedes dormir','Manejaste cuatro horas'],
+  av:['Your policy is active','A coworker sneezes','Give the plural form','Point to the right place','Name the payment','Your card is in your wallet'],
+  individual:['Carga de 15 toneladas','Cuatro años de experiencia','Hace dos horas','Cargaste en Laredo','Una hora de espera','Empezaste hace cuatro años']
+ })[key];
+ const sheet=({g2:['Conductor','México','4 h'],g3:['78,000 lb','53 ft','4 h'],g4:['México','Laredo','Dallas'],av:['Wallet','Active','Texas'],individual:['15 t','4 años','1 h']})[key];
+ const headings=({g2:['Oficio','País','Restantes'],g3:['Peso','Largo','Manejo'],g4:['Origen','Salida','Destino'],av:['Card','Insurance','State'],individual:['Carga','Experiencia','Espera']})[key];
+ const draw=window.NFRuta.map;
+ let round=0,won=0,first=0,done=false,queue=[0,1,2,3,4,5],phase='select',stamp=0;
+ const button=(a,v,k='nfr-play')=>`<button type="button" data-trip="${a}" class="${k}">${v}</button>`;
+ const sound=(a,label)=>button(a,icon('speaker')+label);
+ lab.innerHTML=`<section class="nfr newroad"><div class="nfr-head">${button('back',icon('back')+say('Volver','Back'),'textbtn')}<span>${esc(group.nombre)} · ${esc(game.title)}</span></div>
+  <h1>${say('En ruta con el oficial','On the road')}</h1><p class="sub">${say('Practica solo con el camión estacionado.','Practice only while parked.')}</p>
+  <div class="nfr-board"><div class="nfr-view"><div class="nfr-map">${draw}
+    <div class="nfr-marks"><span class="nfr-pin">${say('México','Mexico')}</span><span class="nfr-pin">Laredo</span><span class="nfr-pin">Dallas</span></div></div>
+    <div class="nfr-key">${sheet.map((x,i)=>`<div><small>${headings[i]}</small><b>${x}</b></div>`).join('')}</div>
+    <div class="nfr-meter"></div></div><div class="nfr-talk"></div></div></section>`;
+ const talk=lab.querySelector('.nfr-talk'),road=lab.querySelector('#nfr-road');
+ const total=road.getTotalLength();
+ let length=0;
+ function drive(){
+   const start=performance.now(),from=length,to=total*won/6,token=++stamp;
+   const tick=now=>{
+    if(token!==stamp||!lab.isConnected)return;
+    const t=matchMedia('(prefers-reduced-motion: reduce)').matches?1:Math.min(1,Math.max(0,(now-start)/800));
+    length=from+(to-from)*t*t*(3-2*t);
+    const p=road.getPointAtLength(length);
+    lab.querySelector('#nfr-truck').setAttribute('transform',`translate(${p.x} ${p.y})`);
+    lab.querySelector('#nfr-trail').setAttribute('stroke-dasharray',`${length} ${total+1}`);
+    if(t<1)requestAnimationFrame(tick);
+   };
+   tick(start);
+   lab.querySelector('.nfr-meter').innerHTML=`<span>${say('Tramos completados','Stops completed')}<b>${won} / 6</b></span><progress aria-label="${say('Tramos','Stops')}" value="${won}" max="6"></progress>`;
+ }
+ function focus(){
+   const t=talk.querySelector('h2');if(t){t.tabIndex=-1;t.focus({preventScroll:true})}
+   if(talk.getBoundingClientRect().bottom>innerHeight||talk.getBoundingClientRect().top<0)talk.scrollIntoView({block:'nearest'});
+ }
+ function present(){
+   const i=queue[round],r=cards[i];phase='select';
+   talk.innerHTML=`<div class="nfr-kicker">${round>=6?say('Repaso','Retry'):say('Parada ','Stop ')+(round+1)+' / 6'}</div>
+   <h2 lang="en">${esc(r[0])}</h2>
+   <div class="nfr-voice">${sound('q',say('Escuchar','Listen'))}${button('slow',say('Lento','Slower'))}</div>
+   <p class="loadCue">${esc(cues[i])}</p>
+   ${shuffle([1,2,3]).map((v,j)=>button('pick'+v,`<i>${'ABC'[j]}</i><span lang="en">${esc(r[v])}</span>`,'nfr-answer')).join('')}`;
+   if(round)focus();
+ }
+ function solve(ok){
+   const i=queue[round],r=cards[i];phase='result';
+   if(ok){won++;if(round<6)first++;drive()}else queue.push(i);
+   talk.innerHTML=`<div class="nfr-kicker">${ok?say('Respuesta correcta','Correct'):say('La repetirás al final','Try again at the end')}</div><h2 lang="en">${esc(r[0])}</h2>
+    <div class="nfr-reply"><strong lang="en">${esc(r[1])}</strong><div class="nfr-voice">${sound('a',say('Oír respuesta','Listen'))}${button('aslow',say('Lento','Slower'))}</div></div>
+    <p>${esc(r[4])}</p>${button('next',round+1===queue.length?say('Ver resultado','Results'):say('Continuar','Continue')+icon('next'),'nfr-next')}`;
+   focus();
+ }
+ function finish(){
+   phase='finish';
+   state.routeScore=Math.max(state.routeScore||0,first);record();
+   talk.innerHTML=`<div class="nfr-kicker">${say('Entrega completada','Delivery complete')}</div><h2>${say('Llegaste a Dallas','You made it to Dallas')}</h2><p>${say('Al primer intento','First attempt')} · ${first}/6<br>${say('Mejor vuelta','Personal best')} · ${state.routeScore}/6</p>
+    ${button('again',say('Otra vuelta','Drive again'),'nfr-next')}${button('career',say('Ir a Modo carrera','Career mode'),'nfr-play')}${button('back',say('Volver al aula','Return to class'),'textbtn')}`;
+   focus();
+ }
+ lab.onclick=e=>{
+   const b=e.target.closest('[data-trip]');if(!b||!lab.contains(b))return;
+   const a=b.dataset.trip;stopVoice();
+   if(a==='back')return exitLab();
+   if(a==='career')return goLab('career');
+   if(a==='again'){queue=shuffle([0,1,2,3,4,5]);first=won=round=0;drive();present();focus();return}
+   if(a==='next'&&phase==='result'){if(++round===queue.length)finish();else present();return}
+   if(/^pick[123]$/.test(a)&&phase==='select')return solve(a==='pick1');
+   if(['q','slow','a','aslow'].includes(a))speaker(cards[queue[round]][a[0]==='a'?1:0],a.includes('slow'),b);
+ };
+ drive();present();
+}
+
+
+function g3Sign(id){
+  const red='#d31729';
+  const plate='<g transform="rotate(45 80 80)"><rect x="23" y="23" width="114" height="114" rx="7" fill="#ffcc0a" stroke="#dfa200" stroke-width=".5"/><rect x="27.5" y="27.5" width="105" height="105" rx="4" fill="none" stroke="#101010" stroke-width="3.5"/></g>';
+  // Small path alphabet keeps the sign legends independent of device fonts.
+  const letters={
+    D:'M0 0H7Q14 0 14 8V12Q14 20 7 20H0ZM4 3.6V16.4H7Q10 16.4 10 12V8Q10 3.6 7 3.6Z',
+    O:'M0 7Q0 0 7 0T14 7V13Q14 20 7 20T0 13ZM4 7V13Q4 16.4 7 16.4T10 13V7Q10 3.6 7 3.6T4 7Z',
+    N:'M0 0H4L10 12V0H14V20H10L4 8V20H0Z',
+    T:'M0 0H14V3.6H9V20H5V3.6H0Z',
+    P:'M0 0H8C16 0 16 12 8 12H4V20H0ZM4 3.6V8.4H7.5C10.8 8.4 10.8 3.6 7.5 3.6Z',
+    A:'M-1 20L5 0H9L15 20H11L9.8 16H4.2L3 20ZM5 12.5H9L7 5Z',
+    S:'M13.6 4L10.3 5.7C8.6 2.2 4.2 3.2 4.2 5.4C4.2 8.5 14 7.3 14 13.9C14 21.5 2.3 22.3 0 15.4L3.6 13.9C5.1 17.9 10 16.9 10 14.3C10 11 0.3 12.6 0.3 5.6C0.3 -1.2 10.6 -2.2 13.6 4Z',
+    E:'M1 0H14V3.6H5V8H12V11.6H5V16.4H14V20H1Z',
+    R:'M0 0H8C15 0 16 9 10 11.7L14.5 20H10L6 12H4V20H0ZM4 3.6V8.4H7.5C11 8.4 11 3.6 7.5 3.6Z'
+  };
+  function legend(text,y,width,height){
+    let x=0,d='';
+    for(const char of text){
+      if(char===' '){x+=8;continue}
+      d+='<path transform="translate('+x+')" d="'+letters[char]+'"/>';
+      x+=17;
+    }
+    return `<g fill-rule="evenodd" transform="translate(${80-width/2} ${y}) scale(${width/(x-3)} ${height/20})">${d}</g>`;
+  }
+  let label,art;
+  switch(id){
+    case 'right':
+      label='Rombo amarillo con una flecha negra que sube y forma un ángulo recto hacia la derecha.';
+      art=plate+'<path d="M52 116V62H88V49L128 72 88 95V82H72V116Z"/>';
+      break;
+    case 'pass':
+      label='Rectángulo blanco de borde negro con las palabras DO NOT PASS.';
+      art='<rect x="20" y="5" width="120" height="150" rx="9" fill="white" stroke="#a9afb2"/><rect x="25" y="10" width="110" height="140" rx="5" fill="none" stroke="black" stroke-width="4"/>'+legend('DO',24,47,29)+legend('NOT',65,68,29)+legend('PASS',106,87,29);
+      break;
+    case 'entry':
+      label='Cuadrado blanco con un círculo rojo, una franja horizontal blanca y las palabras DO NOT ENTER.';
+      art=`<rect x="6" y="6" width="148" height="148" rx="9" fill="white" stroke="#b8bdc0"/><circle cx="80" cy="80" r="71" fill="${red}"/><g fill="white"><rect x="23" y="69" width="114" height="22"/>${legend('DO NOT',39,97,21)}${legend('ENTER',100,96,21)}</g>`;
+      break;
+    case 'ahead':
+      label='Rombo amarillo con una flecha negra hacia arriba encima de un octágono rojo.';
+      art=plate+`<path d="M80 22 60 55 73 50V68H87V50L100 55Z"/><path fill="${red}" d="M69 75H91L107 91V113L91 129H69L53 113V91Z"/>`;
+      break;
+    case 'deer':
+      label='Rombo amarillo con la silueta negra de un venado con astas en pleno salto.';
+      art=plate+`<path d="M43 59 51 53Q53 47 61 48Q65 43 75 45Q71 51 64 52Q68 60 78 61C89 62 98 67 108 67Q115 61 122 63Q120 68 113 71Q117 76 113 84L111 91 118 93Q119 95 116 97L107 106 102 114 98 117 99 111 104 104 109 97 101 94 95 87Q86 83 78 83Q70 84 65 76L57 59 52 59 45 63 42 62Z"/>
+      <path d="M72 75 52 71 43 75 32 80 26 80 30 76 41 72 51 66 71 68ZM77 80 57 80 49 90 42 94 45 88 54 76 68 74ZM95 86 104 93 90 104 84 120 79 125 80 118 86 102 95 93 90 84Z"/>
+      <path fill="none" stroke="black" stroke-width="2.5" stroke-linecap="round" d="M58 49Q58 43 68 40T86 28M65 42Q60 39 60 35M72 39Q66 35 67 29M78 36Q74 31 75 24M81 34Q87 35 92 31M58 49Q55 42 50 42M57 46 55 39"/>`;
+      break;
+    default:return '';
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${label}" viewBox="0 0 160 160" width="100%" height="100%" fill="#080808">${art}</svg>`;
+}
+
+// This group's sessions 55–68 use a two-part drill. First interpret the officer,
+// then produce a response. Only card references and scores enter local progress.
+const g3Cards=[
+["How many hours do you have left on your clock?","I have|five hours|left.","been driving","Horas disponibles","Tiempo hasta la cita","Tiempo ya manejado","En esta pregunta, left es lo que te queda. Para lo que ya llevas manejando escucharías have you been driving.","log",67],
+["How far is the nearest gas station?","It is|ten miles|away.","ten feet","Distancia a la más cercana","Tiempo a la más cercana","Distancia a la más lejana","How far pide distancia. Nearest señala la más cercana de todas. Cierra con away.","gas",67],
+["How many hours have you been driving today?","I have|been driving|for|four hours.","since","Tiempo que llevas manejando","Horas disponibles","Tiempo hasta la cita","Have been driving conecta el inicio con ahora. For introduce un periodo y since señala el inicio.","log",68],
+["Which gas station is closer, the one on the left or the one on the right?","The one on the right|is closer|than|the one on the left.","the closest","Comparar las dos estaciones","Dar la distancia exacta","Elegir la más lejana","Compara dos con closer than. A la derecha tienes diez millas y a la izquierda, dieciocho.","gas",65],
+["How would you ask me to speak more slowly?","Could you|speak|more slowly,|please?","to speak","Pedir que hable más despacio","Pedir que repita una cifra","Explicar por qué se detuvo","Could you abre la petición. Después de could va el verbo sin to. More slowly modifica speak.","radio",66],
+["What is the name of this sign?","It is|a right turn|sign.","turn right","Nombrar la señal","Dar una orden","Explicar tu próxima acción","Right turn nombra el giro. Turn right es la instrucción. Fíjate en el orden.","right",68],
+["What does this sign mean?","This sign|means that|passing|is not permitted.","is permitted.","Explicar la prohibición","Nombrar la categoría","Decir qué hiciste ayer","La pregunta pide el significado. Empieza con This sign means that y agrega la idea completa.","pass",64],
+["What kind of sign is this?","It is|a warning|sign.","a regulatory","Identificar la categoría","Describir lo que harás","Traducir el nombre","Kind pide la categoría. Deer crossing es el nombre y warning es el tipo.","deer",64],
+["What would you do if you saw this sign?","I would|not enter|this road.","not entering","Explicar qué harías","Decir qué hiciste","Nombrar el señalamiento","Would convierte enter en entraría. Con not dices que no entrarías. El verbo se queda en su forma base.","entry",59],
+["What does this sign tell you about the road ahead?","This sign|means that|there is|a stop sign ahead.","there are","Explicar qué hay más adelante","Indicar qué quedó atrás","Nombrar el tipo de señal","Ahead indica más adelante. Hay una sola señal, así que usa there is. La señal de advertencia y el alto son distintos.","ahead",62],
+["How long is your trailer, and how heavy is your load?","My trailer is|53 feet long,|and my load weighs|78,000 pounds.","78,000 feet long,","Primero largo y luego peso","Primero peso y luego largo","Duración del viaje y peso","How long con trailer pide longitud. How heavy pide peso. Contesta en el mismo orden y cuida las unidades.","load",68],
+["Please pull into the inspection bay.","I will|pull into|the inspection bay.","pull over on","Entrar al área de inspección","Orillarte en la carretera","Salir del área de inspección","Pull into indica entrar a un lugar. Pull over indica orillarse. Aquí confirmas la instrucción con I will.","bay",68],
+["Your mudflap is missing. What will you do?","I will|get it|replaced|right away.","replace","Explicar qué harás por la lodera faltante","Agotaste tus horas","Faltan documentos","Missing describe una pieza ausente. Get it replaced comunica que vas a hacer que la reemplacen.","bay",68],
+["How many hours until your appointment?","My appointment|is in|seven hours.","was","Tiempo para la cita","Tiempo que llevas manejando","Horas disponibles","Until apunta al momento pendiente. In seven hours significa dentro de siete horas, aunque solo queden cinco de manejo.","log",67],
+["Your brakes are out of adjustment. What will you do?","I will|get them|fixed|right away.","get their","Explicar qué harás por los frenos","Responder por la carga","Responder por una pieza faltante","Brakes está en plural. Retoma esa palabra con them. Get them fixed expresa que harás que los reparen.","bay",68]
+];
+const g3Legs=['Bitácora','Señalamientos','Inspección'];
+function g3Reference(key){
+ const facts={
+  log:[['Manejo','4 h'],['Quedan','5 h'],['Cita en','7 h']],
+  gas:[['Izquierda','18 mi'],['Derecha','10 mi']],
+  load:[['Caja','53 ft'],['Carga','78,000 lb']],
+  bay:[['Ubicación','Área de inspección'],['Unidad','NF 35']],
+  radio:[['Enlace','Radio del oficial'],['Canal','35']]
+ }[key];
+ if(!facts)return `<div class="g3sign">${g3Sign(key)}<span><b>Señal en carretera</b><br>Escucha qué te pide el oficial.</span></div>`;
+ return `<div class="g3ref">${facts.map(([a,b])=>`<span>${a}<strong>${b}</strong></span>`).join('')}</div>`;
+}
+function g3Trip(){
+ const lab=$('#lab'),button=(a,v,cls='nfr-play',attributes='')=>`<button type="button" data-trip="${a}" class="${cls}" ${attributes}>${v}</button>`;
+ const from=i=>i*5;
+ const fresh=i=>({queue:[0,1,2,3,4].map(n=>n+from(i)),miss:[],read:[],done:0});
+ const init=()=>({leg:0,rounds:g3Legs.map((_,i)=>fresh(i)),best:[null,null,null]});
+ const validScore=n=>Number.isInteger(n)&&n>=0&&n<=5;
+ function valid(obj){
+  return obj&&[0,1,2].includes(obj.leg)&&Array.isArray(obj.rounds)&&obj.rounds.length===3&&
+    Array.isArray(obj.best)&&obj.best.length===3&&obj.best.every(v=>v===null||validScore(v))&&
+    obj.rounds.every((r,i)=>r&&validScore(r.done)&&[r.miss,r.read,r.queue].every(a=>Array.isArray(a)&&new Set(a).size===a.length&&a.every(x=>Number.isInteger(x)&&x>=from(i)&&x<from(i+1)))&&r.done+r.queue.length===5);
+ }
+ const progress=state.g3Trip=valid(state.g3Trip)?state.g3Trip:init();
+ const round=()=>progress.rounds[progress.leg];
+ let row,index,phase,answered,meaning,tiles,picks,showText,alreadyMissed,stamp=0,distance=0;
+ const label=i=>progress.best[i]===null?roundCount(i)+' / 5':'Mejor '+progress.best[i]+'/5';
+ const roundCount=i=>progress.rounds[i].done;
+ lab.innerHTML=`<section class="nfr dispatch">
+  <div class="nfr-head">${button('back',icon('back')+'Volver','textbtn')}<span>Grupo 3 · Práctica DOT</span></div>
+  <h1>En ruta con el oficial</h1><p class="sub">Practica con el camión estacionado. Elige un tramo.</p>
+  <div class="g3legs"></div>
+  <div class="nfr-board">
+   <div class="nfr-view">
+    <div class="nfr-map">${window.NFRuta.map}<div class="nfr-marks"><span class="nfr-pin">México</span><span class="nfr-pin">Laredo</span><span class="nfr-pin">Dallas</span></div></div>
+    <div class="nfr-meter"></div>
+   </div>
+   <div class="nfr-talk"></div>
+  </div>
+ </section>`;
+ const get=q=>lab.querySelector(q),talk=get('.nfr-talk'),road=get('#nfr-road');
+ function drive(){
+  const done=progress.rounds.reduce((n,r)=>n+r.done,0);
+  get('.g3legs').innerHTML=g3Legs.map((v,i)=>button('leg'+i,`<span>0${i+1} · ${label(i)}</span>${v}`,'g3leg','aria-pressed="'+(progress.leg===i)+'"')).join('');
+  get('.nfr-meter').innerHTML=`<span>Laredo → Dallas <b>${done} de 15</b></span><progress aria-label="Paradas resueltas" value="${done}" max="15"></progress>`;
+  const token=++stamp,total=road.getTotalLength(),start=performance.now(),prev=distance,target=total*done/15;
+  function tick(now){
+   if(token!==stamp||!lab.isConnected)return;
+   const t=matchMedia('(prefers-reduced-motion:reduce)').matches?1:Math.min(1,Math.max(0,(now-start)/770));
+   distance=prev+(target-prev)*t*t*(3-2*t);
+   const p=road.getPointAtLength(distance);
+   get('#nfr-truck').setAttribute('transform',`translate(${p.x} ${p.y})`);
+   get('#nfr-trail').setAttribute('stroke-dasharray',distance+' '+(total+1));
+   if(t<1)requestAnimationFrame(tick);
+  }
+  tick(start);
+ }
+ function focus(){
+  const h=talk.querySelector('h2');
+  if(h){h.tabIndex=-1;h.focus({preventScroll:true})}
+  if(talk.getBoundingClientRect().bottom>innerHeight||talk.getBoundingClientRect().top<0)talk.scrollIntoView({block:'start'});
+ }
+ const full=()=>row[1].replaceAll('|',' ');
+ const sounds=(a,txt)=>`<div class="nfr-voice">${button(a,icon('speaker')+txt)}${button(a+'slow','Lento')}</div>`;
+ const presentQuestion=()=>`<div class="g3transcript" lang="en">${esc(row[0])}</div>`;
+ function present(auto=true){
+  const r=round();drive();
+  if(!r.queue.length){finish();return}
+  index=r.queue[0];row=g3Cards[index];
+  phase='listen';answered=false;showText=false;alreadyMissed=r.miss.includes(index);
+  const caption=alreadyMissed?'Repaso':g3Legs[progress.leg]+' · '+(6-r.queue.filter(n=>!r.miss.includes(n)).length)+' / 5';
+  talk.innerHTML=`<div class="nfr-kicker">${caption}</div>
+    ${g3Reference(row[7])}
+    <h2>¿Qué entendiste?</h2>
+    <p>Escucha al oficial y dilo con tus palabras.</p>
+    <div class="g3sound">${sounds('q','Escuchar')}${button('text','Ver frase','g3link')}</div>
+    <div class="g3intents" hidden></div>${button('options','Ya lo dije · Ver opciones','nfr-next')}`;
+  if(auto)focus();
+ }
+ function options(){
+  const target=get('.g3intents');
+  target.hidden=false;
+  target.innerHTML=shuffle([0,1,2]).map((x,i)=>button('intent'+x,`<i>${'ABC'[i]}</i>${esc(row[3+x])}`,'nfr-answer')).join('');
+  get('[data-trip=options]').remove();focus();
+ }
+ function assemble(){
+  phase='build';
+  picks=[];tiles=shuffle([...row[1].split('|'),row[2]]);
+  talk.innerHTML=`<div class="nfr-kicker">Ahora contesta en inglés</div>
+    ${g3Reference(row[7])}<h2>${esc(row[3])}</h2>
+    ${showText?presentQuestion():''}${sounds('q','Repetir')}
+    <p>Di la respuesta y ordénala. Sobra una pieza.</p>
+    <div class="g3built" aria-live="polite"></div><div class="g3tiles"></div>${button('check','Comprobar','nfr-next')}`;
+  drawTiles();focus();
+ }
+ function drawTiles(){
+  get('.g3built').innerHTML=picks.map((n,i)=>button('drop'+i,esc(tiles[n]),'g3piece','lang="en" aria-label="Quitar '+esc(tiles[n])+'"')).join('')||'<span>Tu respuesta</span>';
+  get('.g3tiles').innerHTML=tiles.map((t,n)=>button('add'+n,esc(t),'g3piece','lang="en"'+(picks.includes(n)||picks.length>=tiles.length-1?' disabled':''))).join('');
+  get('[data-trip=check]').disabled=picks.length!==tiles.length-1;
+ }
+ function result(ok){
+  if(answered)return;
+  answered=true;
+  const r=round();
+  if(ok)r.done++;
+  else{if(!r.miss.includes(index))r.miss.push(index);r.queue.push(index)}
+  r.queue.shift();
+  if(!r.queue.length){
+    const score=5-r.miss.length;
+    progress.best[progress.leg]=Math.max(score,progress.best[progress.leg]||0);
+  }
+  record();drive();
+  const attempted=phase==='listen'?row[3+meaning]:picks.map(n=>tiles[n]).join(' ');
+  const final=!r.queue.length;
+  phase='result';
+  talk.innerHTML=`<div class="nfr-kicker">${ok?(alreadyMissed?'Corregido':'Parada superada'):'Vuelve en el repaso'}</div>
+   <h2 lang="en">${esc(row[0])}</h2>${sounds('q','Oficial')}
+   ${ok?'':`<p class="g3chosen">Elegiste «${esc(attempted)}»</p>`}
+   <p>${esc(row[3])}</p><div class="nfr-reply"><strong lang="en">${esc(full())}</strong>${sounds('a','Respuesta')}</div>
+   <p>${esc(row[6])}</p>
+   <div class="g3foot">Práctica basada en la sesión ${row[8]} · Sin gastar intentos</div>
+   ${button('next',final?'Resultado del tramo':ok?'Siguiente parada':'Continuar','nfr-next')}`;
+  focus();
+ }
+ function finish(){
+  phase='finish';
+  const r=round(),next=progress.rounds.findIndex(q=>q.queue.length),all=next===-1;
+  const total=progress.rounds.reduce((n,v)=>n+5-v.miss.length,0);
+  const weak=[...new Set((all?progress.rounds.flatMap(x=>x.miss):r.miss).map(n=>g3Cards[n][8]))];
+  const review=weak.map(n=>group.sessions.find(s=>s.n===n)).filter(Boolean);
+  const links=review.map(s=>btn(s.book||s.guide?'book':'session',icon(s.book||s.guide?'book':'video')+'Repasar sesión '+s.n,'g3review',s.n)).join('');
+  talk.innerHTML=`<div class="nfr-kicker">${g3Legs[progress.leg]} · Completado</div><h2>${all?'Llegaste a Dallas':'Tramo superado'}</h2>
+    <p>${5-r.miss.length} de 5 al primer intento en este tramo. ${r.read.length?'Consultaste el texto en '+r.read.length+' de 5.':'Sin consultar el texto.'}</p>
+    ${all?`<div class="nfr-reply"><strong>${total} / 15 al primer intento</strong><p>Todas las paradas resueltas.</p></div>`:''}
+    ${review.length?`<p>Según tus errores, vuelve a estas clases.</p><div class="g3links">${links}</div>`:''}
+    ${button(all?'career':'leg'+next,all?'Ir a Modo carrera':'Continuar · '+g3Legs[next],'nfr-next')}
+    ${button('again','Repetir tramo en otro orden')}${button('back','Volver al aula','textbtn')}`;
+  focus();
+ }
+ lab.onclick=e=>{
+  const b=e.target.closest('[data-trip]');if(!b||!lab.contains(b)||b.disabled)return;
+  const a=b.dataset.trip;stopVoice();
+  if(a==='back')return exitLab();
+  if(/^leg[012]$/.test(a)){progress.leg=Number(a[3]);record();return present()}
+  if(phase==='finish'){
+   if(a==='career')return goLab('career');
+   if(a==='again'){const i=progress.leg;progress.rounds[i]=fresh(i);round().queue=shuffle(round().queue);record();return present()}
+   return;
+  }
+  if(['q','qslow','a','aslow'].includes(a))return speaker(a[0]==='q'?row[0]:full(),a.endsWith('slow'),b);
+  if(phase==='result'&&a==='next')return present();
+  if(phase==='listen'){
+   if(a==='text'){
+    showText=true;
+    if(!round().read.includes(index)){round().read.push(index);record()}
+    get('.g3sound').insertAdjacentHTML('afterend',presentQuestion());
+    b.remove();return;
+   }
+   if(a==='options')return options();
+   if(/^intent[012]$/.test(a)){meaning=Number(a.at(-1));return meaning?result(false):assemble()}
+  }
+  if(phase==='build'){
+   if(a.startsWith('add'))picks.push(Number(a.slice(3)));
+   if(a.startsWith('drop'))picks.splice(Number(a.slice(4)),1);
+   if(a==='check')return result(picks.map(n=>tiles[n]).join(' ')===full());
+   drawTiles();
+  }
+ };
+ present(false);
+}
+
+const garageParts={
+  Modelo:[['Clásico',0],['Aero',195],['Titán',270]],
+  Pintura:[['Fuego',0,'#fe492e'],['Caribe',45,'#00d7bc'],['Oro',65,'#ffb51c'],['Índigo',70,'#8275ff'],['Polar',75,'#e2f4ff'],['Grafito',85,'#536984']],
+  Rines:[['Acero',0],['Negros',95],['Dorados',130]],
+  Accesorios:[['De serie',0],['Faros',60],['Defensa',95],['Ambos',135]]
+};
+function garageChoice(c,k){return Number.isInteger(c.parts?.[k])&&garageParts[k][c.parts[k]]?c.parts[k]:0}
+let garageSerial=0;
+function truckSVG(c){
+  const [m,p,r,a]=Object.keys(garageParts).map(k=>garageChoice(c,k)),paint=garageParts.Pintura[p][2];
+  const id='nfRig'+(++garageSerial),ink='#0b1626',chrome='url(#'+id+'metal)',metal='url(#'+id+'steel)',body='url(#'+id+'coat)',glass='url(#'+id+'glass)';
+  const rect=(x,y,w,h,f,b=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${b}" fill="${f}"/>`,
+    path=(d,f,s='none',w=1)=>`<path d="${d}" fill="${f}" stroke="${s}" stroke-width="${w}"/>`,
+    loop=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join(''),
+    grad=(name,stops,side=false)=>`<linearGradient id="${id+name}" x2="${side?1:0}" y2="${side?0:1}">${stops.split(' ').map(t=>{const [x,f,opacity=1]=t.split('/');return `<stop offset="${x}%" stop-color="${f}" stop-opacity="${opacity}"/>`}).join('')}</linearGradient>`;
+  function tire(x){
+    const rim=[chrome,'#23374c','#ffc04d'][r];
+    return `<g transform="translate(${x} 191)">
+      <circle r="44" fill="${ink}"/><circle r="40" stroke="#2a3748" stroke-width="4" stroke-dasharray="2 1" fill="#152130"/>
+      <circle r="34" stroke="#37465a" fill="${ink}"/><circle r="29" fill="${rim}" stroke="#deeff8" stroke-width="2"/>
+      <circle r="25" fill="${rim}" stroke="${ink}"/>
+      ${loop(10,i=>`<g transform="rotate(${36*i})"><circle cy="-20" r="3.6" fill="${ink}" stroke="#fff5"/><circle cy="-12" r="1.6" fill="white" stroke="${ink}"/></g>`)}
+      <circle r="9" fill="${metal}" stroke="${ink}" stroke-width="2"/><circle r="5" fill="${rim}"/></g>`
+  }
+  const stack=x=>rect(x-2,70,18,92,ink,4)+path(`M${x+2} 84V18l10 5v61`,metal,ink)+rect(x,75,14,80,metal,4)+loop(12,i=>rect(x+3,82+5*i,8,2,'#284057',1));
+  const aero=m===1,big=m===2, roof=aero?'M220 152V32Q220 16 239 16Q350 17 408 71L436 108':big?'M197 152V29Q197 17 211 17H321L349 48H404L427 108':'M224 152V61Q224 39 245 39H307L332 53H404L427 108';
+  const cab=roof+'V153H424L410 161H245Z';
+  return `<svg class="nfRig" viewBox="0 0 600 250" role="img" aria-label="Tractocamión ${garageParts.Modelo[m][0]}, color ${garageParts.Pintura[p][0]}" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+  ${grad('steel','0/#456078 19/#b6dcec 37/#fff 47/#a7b7c6 55/#445d75 85/#dbeafb 100/#6f8298',true)}
+  ${grad('metal','0/#527698 18/#edfaff 31/#a6c8de 44/#fff 46/#263849 64/#50677d 90/#d8e4ef 100/#446788')}
+  ${grad('glass','0/#091831 55/#17395a 100/#427997')}
+  ${grad('coat',`0/#fff 7/${paint} 35/${paint} 51/#fff 52/${paint} 77/${paint} 100/#152239`)}
+  <clipPath id="${id}cab"><path d="${cab}"/></clipPath></defs>
+  <ellipse cx="299" cy="231" rx="283" ry="10" fill="#071220" opacity=".42"/>
+  ${rect(22,144,550,51,ink,7)+rect(18,149,13,69,'#223044')+rect(14,156,7,16,'#ff5044',2)}
+  ${path('M83 146l19-21H85l-12-8h96v8h-15l13 21',chrome,ink,3)}
+  ${path('M26 182Q40 134 77 134H181Q218 134 232 182',ink,paint,6)}
+  ${path('M36 158Q51 135 77 135H181Q207 135 219 158','none','#fff8',2)}
+  ${path(cab,body,ink,3)}
+  <g clip-path="url(#${id}cab)">
+  ${path(roof,'none','#ffffff72',9)}
+  ${path('M180 60H440V110L180 146Z','#05234825')}
+  ${path('M184 85L310 120H451V136H329L184 107Z',ink)}
+  ${path('M184 85L310 120H451V124H310Z','#fff')+path('M184 112L354 144H298L184 120Z','#ffffffaa')}
+  ${aero?'':rect(242,big?32:56,52,24,glass,7)}
+  <rect x="232" y="112" width="72" height="39" rx="4" stroke="#0006" fill="none"/>
+  ${rect(240,134,12,5,chrome,2)}
+  </g>
+  ${aero?'':path('M339 53h79l-15 10h-65Z',chrome,ink,1.5)}
+  ${path(`M335 155V${aero?71:62}H399L421 110V155Z`,'#fff1','#060e2566',2)}
+  ${path(`M342 105V${aero?75:68}H393L408 105Z`,glass,ink,4)}
+  ${path('M344 101l25-25h15l-27 27h-13M368 103l22-23 2 4-18 19','#abedff4d')}
+  ${rect(343,111,19,6,chrome,2)+rect(401,80,14,27,metal,4)+rect(405,106,5,12,chrome)}
+  ${path(aero?'M422 107Q555 107 566 145V187H425Z':'M422 107H552L566 122V187H422Z',body,ink,3)}
+  ${rect(431,115,36,17,ink,3)+loop(6,i=>rect(434+i*5,117,2,12,metal,1))}
+  ${rect(543,aero?136:111,23,aero?57:82,metal,3)+loop(4,i=>rect(547+4*i,aero?140:114,2,aero?43:69,ink))}
+  ${path('M420 194Q423 128 484 128Q536 128 543 191H530Q523 144 484 144Q442 144 435 194Z',body,ink,2)}
+  ${rect(527,153,32,20,chrome,5)+rect(530,156,23,11,'#eaffff',2)+rect(530,157,6,9,'#ff9e10')}
+  ${rect(533,181,46,28,chrome,4)+rect(538,188,14,5,ink,2)}
+  ${stack(313)+(big?stack(199):'')}
+  ${rect(227,158,97,54,chrome,14)+[244,300].map(x=>rect(x,158,7,54,metal)).join('')}
+  ${rect(328,159,97,53,ink,5)+rect(335,162,84,48,chrome,3)+rect(344,166,65,35,'#102239',2)}
+  ${loop(3,i=>rect(338,177+i*13,77,5,chrome))}
+  ${loop(7,i=>rect(235+25*i,151,8,4,'#ffdc66',2))}
+  ${a%2?loop(4,i=>rect(347+i*16,aero?58:40,14,12,ink,5)+rect(349+i*16,aero?60:42,10,8,'#fffbb6',3)):''}
+  ${a>=2?rect(567,127,10,81,metal,4)+rect(556,131,31,7,chrome,3)+rect(564,160,21,8,chrome,3)+rect(576,129,8,74,metal,4):''}
+  ${[83,175,484].map(tire).join('')}</svg>`
+}
+
+function garageHTML(c,key='Modelo',index=garageChoice(c,key)){
+  const equipped=garageChoice(c,key),[name,price]=garageParts[key][index],owned=i=>i===0||c.unlocked?.[key]?.includes(i);
+  const missing=price-c.coins, preview={...c,parts:{...c.parts,[key]:index}};
+  return `<section class="nfGarage">
+  <div class="nfBay"><div><strong>${index===equipped?'Mi camión':'Vista previa'}</strong><b>${garageParts.Modelo[garageChoice(preview,"Modelo")][0]} · ${garageParts.Pintura[garageChoice(preview,"Pintura")][0]}</b></div>${truckSVG(preview)}</div>
+  <div class="nfCategories">${Object.keys(garageParts).map(k=>`<button data-garage="${k}" aria-pressed="${k===key}">${k}</button>`).join('')}</div>
+  <div class="nfOptions">${garageParts[key].map(([label,cost,color],i)=>`<button data-garage="${i}" aria-pressed="${i===index}">
+  ${color?`<i style="background:${color}"></i>`:''}${label}<small>${i===equipped?'En uso':owned(i)?'Disponible':cost+' monedas'}</small></button>`).join('')}</div>
+  <div aria-live="polite">${index===equipped?'':`<button data-garage="apply" class="btn primary full" ${!owned(index)&&missing>0?'disabled':''}>${owned(index)?'Equipar '+name:missing>0?'Te faltan '+missing+' monedas':'Comprar y equipar · '+price+' monedas'}</button>`}</div>
+  </section>`
+}
+function wireGarage(container,c,save){
+  let key='Modelo',index=garageChoice(c,key),root=container.querySelector('.nfGarage');
+  if(!root)return;
+  function act(e){
+    const button=e.target.closest('[data-garage]');
+    if(!button)return;
+    const value=button.dataset.garage;
+    if(value==='apply'){
+      if(index&&!c.unlocked?.[key]?.includes(index)){
+        const price=garageParts[key][index][1];
+        if(c.coins<price)return;
+        c.coins-=price;
+        c.unlocked=c.unlocked||{};
+        (c.unlocked[key]||(c.unlocked[key]=[])).push(index);
+      }
+      c.parts={...c.parts,[key]:index};
+      const host=container.closest('#lab')||container;
+      save();
+      root=host.querySelector('.nfGarage');
+      if(!root)return;
+    }else if(garageParts[value]){
+      key=value;
+      index=garageChoice(c,key);
+    }else index=Number(value);
+    const next=document.createElement('template');
+    next.innerHTML=garageHTML(c,key,index);
+    const node=next.content.firstElementChild;
+    root.replaceWith(node);
+    root=node;
+    root.onclick=act;
+    root.querySelector(`[data-garage="${value==='apply'?index:value}"]`).focus({preventScroll:true});
+  }
+  root.onclick=act;
+}
+
+function career(){
+  const lab=$('#lab'), key='nf.carrera.1.'+group.id;
+  const groupKey=missions[group.id]?group.id:'individual', mission=missions[groupKey];
+  const routes=[
+    ['TX','Dallas','Texas','Autopartes',0,40],
+    ['TX','Houston','Texas','Equipo de refrigeración',0,45],
+    ['OK','Tulsa','Oklahoma','Herramientas',1,50],
+    ['NM','Albuquerque','Nuevo México','Material de construcción',2,55],
+    ['AZ','Phoenix','Arizona','Paneles solares',4,60],
+    ['CA','Los Ángeles','California','Electrónica',6,70]
+  ];
+  const pick=arr=>arr[Math.floor(Math.random()*arr.length)];
+  const action=(id,label,cls='btn outline',disabled=false)=>`<button type="button" data-cr="${id}" class="${cls}"${disabled?' disabled':''}>${label}</button>`;
+  const find=s=>lab.querySelector(s);
+  let local=true;
+  if(!profile&&!state.career){
+    try{state.career=JSON.parse(localStorage.getItem(key)||'null')}catch{local=false}
+  }
+  const c=state.career={coins:0,trips:0,xp:0,streak:0,best:0,weekly:0,record:0,skills:{},...state.career};
+  for(const k of ['coins','trips','xp','streak','best','weekly','record']){
+    if(!Number.isSafeInteger(c[k])||c[k]<0)c[k]=0;
+  }
+  if(!c.skills||typeof c.skills!=='object'||Array.isArray(c.skills))c.skills={};
+  for(const k of Object.keys(c.skills))if(!Number.isSafeInteger(c.skills[k]))delete c.skills[k];
+  const save=()=>{
+    if(profile){record();return}
+    try{localStorage.setItem(key,JSON.stringify(c));local=true}catch{local=false}
+  };
+  function week(){
+    const date=new Date();
+    date.setDate(date.getDate()-(date.getDay()+6)%7);
+    const monday=date.toDateString();
+    if(c.week!==monday){
+      c.record=Math.max(c.record,c.weekly);
+      c.week=monday;c.weekly=0;
+    }
+    return c.record?c.record+1:100;
+  }
+  const level=()=>1+Math.floor(c.xp/100);
+  function frame(content,back){
+    stopVoice();
+    lab.innerHTML=`<section class="nfcar">
+      <div class="cr-row">${action('back',icon('back')+(back?'Mi carrera':'Volver al aula'),'textbtn')}
+      <span class="cr-balance"><span class="cr-coin" aria-hidden="true">$</span>${c.coins} monedas</span></div>
+      ${content}
+      <p class="small">Practica con el camión estacionado. Las monedas son virtuales. ${profile?'Avance en tu perfil local.':local?'Avance de invitado compartido en este grupo y navegador.':'No se pudo guardar el avance de invitado en este navegador.'}</p>
+    </section>`;
+    lab.onclick=e=>{
+      const b=e.target.closest('button[data-cr]');
+      if(!b||b.disabled||!lab.contains(b))return;
+      const id=b.dataset.cr;
+      if(id==='back')return back?dashboard():exitLab();
+      if(id==='garage')return garage();
+      if(id==='resume')return c.trip.queue.length?play():deliver(c.trip);
+      if(id.startsWith('route-'))return startTrip(+id.slice(6));
+      handle?.(id,b);
+    };
+    const heading=find('h1');
+    if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true})}
+    window.scrollTo(0,0);
+  }
+  let handle;
+  function garage(){
+    frame(`<h1>Mi garaje</h1><div class="cr-garage">${garageHTML(c)}</div>`,true);
+    wireGarage(find('.cr-garage'),c,()=>{save();find('.cr-balance').lastChild.textContent=c.coins+' monedas'});
+  }
+  function landscape(title,sub,button){
+    return `<div class="cr-hero">
+      <svg class="cr-scene" viewBox="0 0 960 260" preserveAspectRatio="none" aria-hidden="true">
+
+        <path fill="#b96b4b" d="M0 195L446 159 522 132 554 133 608 175 697 132 706 87 741 87 747 134 793 163 867 121 928 144 960 127V260H0Z"/>
+        <path fill="#70474c" d="M0 219L446 148 538 183 657 156 757 191 853 166 912 120 916 78 955 77 960 116V260H0Z"/>
+        <path fill="#293951" d="M0 207Q200 151 430 197T960 181V260H0Z"/>
+        <path stroke="#ecbf7e" stroke-width="3" d="M0 215H960"/>
+        <path stroke="#b4c6cf" stroke-width="4" stroke-dasharray="64 48" d="M0 246H960"/>
+      </svg>
+      <div class="cr-title"><div class="eyebrow">Nivel ${level()} · ${c.xp} XP</div>
+      <h1>${title}</h1><p>${sub}</p>${button}</div>
+      <div class="cr-truck">${truckSVG(c)}</div></div>`;
+  }
+  function dashboard(){
+    const goal=week(), missed=Object.values(c.skills).filter(n=>n<0).length;
+    save();
+    const menu=c.trip?`<h2>Entrega en curso</h2><p>Laredo → ${routes[c.trip.route][1]} · ${c.trip.done} de ${c.trip.count} paradas resueltas</p>
+        ${action('resume',(c.trip.queue.length?'Continuar viaje':'Cobrar entrega')+icon('arrow'),'btn primary')}`:
+      `<h2>Elige tu entrega</h2><p class="small">Salida desde Laredo, Texas. Resuelve cada parada en inglés para cobrar el viaje.</p>
+        <div class="cr-routes">${routes.map(([code,city,region,cargo,need,fee],i)=>{
+          const locked=c.trips<need;
+          return action('route-'+i,`<span class="cr-row"><span class="cr-tag">${code}</span>${icon(locked?'lock':'arrow')}</span>
+            <strong>${city}</strong><small>${region} · ${cargo}</small>
+            <em>${locked?'Se abre con '+need+(need===1?' entrega':' entregas'):stopCount(i)+' paradas · '+fee+' monedas'}</em>`,'cr-route',locked);
+        }).join('')}</div>`;
+    frame(landscape('Modo carrera',c.trips?`${c.trips} ${c.trips===1?'entrega':'entregas'} · Racha actual de ${c.streak}`:'Tu primer viaje empieza en Laredo',action('garage','Mi garaje'+icon('next'),'btn primary'))+
+     `<div class="cr-grid"><section class="cr-card">${menu}</section>
+       <aside class="stack">
+        <section class="cr-card cr-week"><h2>Reto semanal</h2>
+         <p>${c.record?'Supera tu récord de '+c.record+' XP.':'Suma 100 XP para establecer tu primer récord.'} La semana va de lunes a domingo.</p>
+         <strong class="cr-total">${c.weekly} XP</strong>${progress(Math.min(c.weekly,goal),goal)}
+         <b>${c.weekly>=goal?'¡Meta superada!':(goal-c.weekly)+' XP para ganar'} · +25 monedas</b>
+         <p class="cr-rule small">Mejor racha · ${c.best} entregas perfectas</p></section>
+        <section class="cr-card"><h3>Bitácora de viaje</h3><p>${100-c.xp%100} XP para el nivel ${level()+1}</p>${progress(c.xp%100,100)}
+         <p class="small">${missed?missed+' por reforzar. Volverás a practicar esas frases en ruta.':'Cuando domines una frase, tendrás que escribir parte de ella.'}</p>
+         <p class="small">Cada parada vale 10 XP al primer intento o 5 XP tras corregir. Cada parada con errores descuenta 5 monedas una sola vez. Una racha perfecta suma hasta 15 monedas por viaje.</p>
+        </section>
+       </aside></div>`);
+  }
+
+  // The queue stores stable card IDs. Neither typed answers nor recordings are persisted.
+  const cues={
+    g2:['Eres de nacionalidad mexicana.','Tu oficio es operador.','Estás estacionado.','En este ejercicio no usas lentes.','En este viaje ficticio no has tenido accidentes.','Te quedan cuatro horas.'],
+    g3:['Tu carga pesa 78,000 libras.','La caja mide 53 pies de largo.','Llevas cuatro horas manejando.','La parada está a cinco millas.','Entrega ambos documentos.','Cargaste en Laredo.'],
+    g4:['Eres de México.','Saliste de Laredo.','Tu destino es Dallas.','No tienes el sello.','No puedes dormir.','Hoy has manejado cuatro horas.'],
+    av:['You have coverage.','A coworker sneezes.','Use the irregular plural.','Name the two endpoints.','Name the payment for coverage.','You keep it in your wallet.'],
+    individual:['La carga pesa 15 toneladas.','Llevas cuatro años de operador.','Pesaste la carga hace dos horas.','Cargaste en Laredo.','Llevas una hora esperando.','Comenzaste hace cuatro años.']
+  };
+  const cards=Object.create(null), hard=groupKey==='g3';
+  const advanced=groupKey==='av';
+  function road(id,source,i,where,hint){
+    const [q,line,,,why]=roads[source].stops[i];
+    const same=mission[3].find(x=>x[0]===q&&x[2].replaceAll('|',' ')===line);
+    cards[id]={q,line,why,where,hint:hint||cues[source][i],
+      parts:same?same[2].split('|'):line.split(' '),decoy:same?.[3]};
+  }
+  const officer='Inspección DOT', warehouse='Bodega';
+  if(hard){
+    g3Cards.forEach(([q,answer,decoy,intent,a,b,why,ref,session],i)=>{
+      cards['dot'+i]={q,line:answer.split('|').join(' '),parts:answer.split('|'),decoy,intent,
+        choices:[intent,a,b],why,ref,session,where:officer};
+    });
+  }else{
+    roads[groupKey].stops.forEach((s,i)=>road('r'+i,groupKey,i,advanced?'Pausa en carretera':roads[groupKey].title));
+    if(groupKey==='g4'){
+      [...mission[3],...newG4[3]].forEach(([q,hint,line,decoy,why],i)=>{
+        cards['m'+i]={q,hint,parts:line.split('|'),decoy,line:line.replaceAll('|',' '),why,where:i<4?'Parada de servicio':'Patio de maniobras'};
+      });
+    }
+    road('cdl','g3',4,officer,advanced?'Hand over both documents.':null);
+    road('origin','g4',1,officer,advanced?'You left Laredo.':null);
+    road('dock','g3',5,warehouse,advanced?'You loaded in Laredo.':null);
+    road('seal','g4',3,warehouse,advanced?'You do not have the seal.':null);
+  }
+  for(const id of Object.keys(c.skills))if(!cards[id])delete c.skills[id];
+  function stopCount(i){return 3+(i>=2?1:0)+(i>=4?1:0)}
+  if(c.trip){
+    const t=c.trip;
+    if(!Number.isInteger(t.route)||!routes[t.route]||t.count!==stopCount(t.route)||
+      !Array.isArray(t.queue)||!t.queue.every(x=>x&&typeof x.id==='string'&&cards[x.id])||
+      !Number.isInteger(t.errors)||!Number.isInteger(t.done)||t.done+t.queue.length!==t.count||
+      t.errors<0||t.errors>t.count||t.done<0)c.trip=null;
+  }
+  function startTrip(route){
+    if(c.trip||!routes[route]||c.trips<routes[route][4])return;
+    const count=stopCount(route), queue=[], used=new Set(), refs=new Set();
+    const choose=ids=>shuffle(ids).filter(id=>cards[id]&&!used.has(cards[id].q)&&!used.has(cards[id].line))
+      .sort((a,b)=>(c.skills[a]||0)-(c.skills[b]||0)||Number(refs.has(cards[a].ref))-Number(refs.has(cards[b].ref)))[0];
+    const add=(id,where)=>{
+      used.add(cards[id].q);used.add(cards[id].line);refs.add(cards[id].ref);
+      queue.push({id,where:where||cards[id].where});
+    };
+    const intro=officer+' · Oficial '+pick(['Cruz','Baker','López','Davis']);
+    if(hard){
+      const pool=Object.keys(cards);
+      const figures=pool.filter(id=>['log','load','gas'].includes(cards[id].ref));
+      const signs=pool.filter(id=>['right','pass','deer','entry','ahead'].includes(cards[id].ref));
+      add(choose(figures)||choose(pool),intro);
+      add(choose(signs)||choose(pool),'Señalamientos');
+      while(queue.length<count){
+        const id=choose(pool);
+        if(!id)return toast('No hay suficientes ejercicios distintos para esta ruta.');
+        add(id);
+      }
+    }else{
+      const pool=Object.keys(cards).filter(id=>/^[rm]/.test(id)&&(!route||cards[id].line!=='I am going to Dallas.'));
+      const last=choose(['dock','seal']);
+      used.add(cards[last].q);used.add(cards[last].line);
+      const inspections={g2:[0,1,2,3,4,5],g4:[0,2,5],av:[5],individual:[0,2]};
+      const dot=choose(['cdl','origin',...inspections[groupKey].map(i=>'r'+i).filter(id=>pool.includes(id))]);
+      add(dot,intro);
+      while(queue.length<count-1){
+        const id=choose(pool);
+        if(!id)return toast('No hay suficientes ejercicios distintos para esta ruta.');
+        add(id);
+      }
+      add(last,warehouse+' · '+pick(['Cambio de andén','Revisión de carga','Recepción anticipada','Cambio de turno']));
+    }
+    const surprise=pick(['Desvío por obras','Demora por lluvia','Cierre de carril','Cambio de horario']);
+    queue[1].where=surprise+' · '+queue[1].where;
+    queue[1].dispatch=pick(['radio','priority']);
+    c.trip={route,queue,count,done:0,errors:0};
+    save();play();
+  }
+
+  function deliver(t){
+    const [,city,region,, ,fee]=routes[t.route];
+    const goal=week(), before=level();
+    const xp=t.count*10-t.errors*5, bonus=c.weekly<goal&&c.weekly+xp>=goal?25:0;
+    c.weekly+=xp;c.xp+=xp;c.trips++;
+    c.streak=t.errors?0:c.streak+1;c.best=Math.max(c.streak,c.best);
+    const streak=Math.min(3,c.streak)*5, coins=fee-5*t.errors+bonus+streak+(t.extra?5:0);
+    c.coins+=coins;c.trip=null;
+    save();
+    const unlock=routes.find(r=>r[4]===c.trips);
+    const row=(label,value)=>`<span class="cr-row"><span>${label}</span><span>${value}</span></span>`;
+    frame(landscape('¡Entrega completada!',city+', '+region+' · +'+xp+' XP · +'+coins+' monedas',action('garage','Ir al garaje','btn primary'))+
+      `<section class="cr-card"><h2>${t.count-t.errors} de ${t.count} al primer intento</h2>
+        <div class="cr-receipt">${row('Pago del viaje',fee+' monedas')}
+        ${t.errors?row('Paradas corregidas','−'+5*t.errors):row('Racha perfecta de '+c.streak,'+'+streak)}
+        ${t.extra?row('Aviso de despacho','+5'):''}
+        ${bonus?row('Reto semanal superado','+25'):''}
+        ${row('Total ganado',coins+' monedas')}</div>
+        ${unlock?'<strong>Nueva ruta disponible · '+unlock[1]+', '+unlock[2]+'</strong>':''}
+        ${before<level()?'<b>¡Subiste al nivel '+level()+'!</b>':''}
+        ${action('back','Elegir otra entrega'+icon('arrow'),'btn solid')}</section>`,true);
+  }
+  function play(){
+    const t=c.trip, item=t.queue[0], card=cards[item.id];
+    const {q,line,parts,hint,where,why,decoy}=card;
+    const stage=item.retry?'Repaso':`Parada ${t.count-t.queue.filter(x=>!x.retry).length+1} de ${t.count}`;
+    const title=routes[t.route][1];
+    const event=item.dispatch&&!item.retry;
+    const typed=!item.retry&&!item.help&&(!hard&&item.dispatch==='radio'||(c.skills[item.id]||0)>=1||advanced&&(c.skills[item.id]||0)>=0);
+    const words=line.split(' '), missing=words.length<=3?words.length-1:words.length-2;
+    const options=shuffle(decoy&&!parts.includes(decoy)?[...parts,decoy]:parts);
+    const intents=hard?shuffle(card.choices):[];
+    let meaning='';
+    const selected=[];
+    const radio=`<section class="cr-radio"><div class="cr-row"><b>Laredo → ${title}</b><span class="cr-stage">${stage}</span></div>
+      <div class="cr-stops" aria-hidden="true">${Array.from({length:t.count},(_,i)=>`<i class="${i<t.done?'done':i===t.done?'here':''}"></i>`).join('')}</div>
+      <div class="eyebrow">${esc(item.where||where)}${hard?' · Sesión '+esc(card.session):''}</div>
+      <h1 lang="en">${esc(q)}</h1>
+      <div class="actions">${action('listen',icon('speaker')+'Escuchar','btn primary')}${action('slow','Más lento')}</div>
+    </section>`;
+    const blank=`<div class="cr-blank" lang="en">${esc(words.slice(0,missing).join(' '))} <input id="cr-word" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="35" aria-label="Palabra que falta"> ${esc(words.slice(missing+1).join(' '))}</div>`;
+    frame(`<div class="cr-game">${radio}
+      ${hard&&card.ref?g3Reference(card.ref):''}
+      <section class="cr-card cr-work">
+       ${event?`<p class="cr-event">${item.dispatch==='radio'?'El despacho pide confirmación por escrito.':'El despacho necesita una respuesta prioritaria.'} <b>+5 monedas al primer intento.</b></p>`:''}
+       ${hard?`<h3>1. ¿Qué debes identificar?</h3>
+         <div class="cr-choices">${intents.map((x,i)=>action('intent'+i,esc(x),'btn outline')).join('')}</div>
+         <h3>2. Responde en inglés</h3>`:`<h3>${esc(hint)}</h3>`}
+       <p class="small">${typed?'Escribe la palabra que falta.':'Toca las piezas en orden. Toca de nuevo para quitar.'+(decoy?' Sobra una.':'')}</p>
+       ${typed?blank:`<div class="cr-parts cr-built" lang="en" aria-live="polite"></div><div class="cr-parts cr-pool" lang="en">${options.map((word,i)=>action('add'+i,esc(word),'')).join('')}</div>`}
+       <div class="cr-row">${typed?action('help','Usar piezas','textbtn'):'<span class="small">Di la frase en voz alta.</span>'}${action('check','Comprobar','btn primary',true)}</div>
+      </section></div>`,true);
+    const check=find('[data-cr="check"]'), input=find('#cr-word');
+    const ready=()=>{check.disabled=(hard&&!meaning)||(input?!input.value.trim():selected.length!==parts.length)};
+    if(input){
+      input.oninput=ready;
+      input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)check.click()};
+    }
+    function build(){
+      find('.cr-built').innerHTML=selected.map((n,i)=>action('drop'+i,esc(options[n]),'')).join('')||'<span class="small" lang="es">Tu respuesta</span>';
+      find('.cr-pool').querySelectorAll('button').forEach((b,i)=>b.disabled=selected.includes(i)||selected.length>=parts.length);
+      ready();
+    }
+    function selectIntent(i){
+      meaning=intents[i]||'';
+      find('.cr-choices').querySelectorAll('button').forEach((b,n)=>b.setAttribute('aria-pressed',String(i===n)));
+      ready();
+    }
+    if(hard)selectIntent(intents.indexOf(item.choice));
+    if(!typed)build();
+    let answered=false;
+    handle=(id,b)=>{
+      if(['listen','slow','model'].includes(id))return speaker(id==='model'?line:q,id==='slow',b);
+      if(id==='next'&&answered){
+        if(t.queue.length)return play();
+        return deliver(t);
+      }
+      if(answered)return;
+      if(id.startsWith('intent'))return selectIntent(+id.slice(6));
+      if(id==='help'){item.help=true;item.choice=meaning;return play()}
+      if(id.startsWith('add')){selected.push(+id.slice(3));return build()}
+      if(id.startsWith('drop')){selected.splice(+id.slice(4),1);return build()}
+      if(id!=='check'||check.disabled)return;
+      answered=true;
+      stopVoice();
+      const clean=s=>s.toLowerCase().replace(/[.,?!’'\s]/g,'');
+      const sentenceOK=input?clean(input.value)===clean(words[missing]):selected.map(i=>options[i]).join(' ')===line;
+      const intentOK=!hard||meaning===card.intent;
+      const ok=sentenceOK&&intentOK;
+      delete item.choice;
+      const skill=c.skills[item.id]||0;
+      if(ok){
+        if(event)t.extra=true;
+        t.done++;
+        if(!item.retry)c.skills[item.id]=Math.max(0,skill+1);
+      }else{
+        if(!item.retry)t.errors++;
+        c.skills[item.id]=Math.max(-4,Math.min(-1,skill-1));
+      }
+      t.queue.shift();
+      if(!ok)t.queue.push({...item,retry:true});
+      const finished=!t.queue.length;
+      save();
+      const box=find('.cr-work');
+      box.classList.add(ok?'cr-good':'cr-miss');
+      box.innerHTML=`<h2 tabindex="-1">${ok?item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP'+(event?' · +5 monedas':''):item.retry?'Practiquemos otra vez':'Vuelve a intentarlo · −5 monedas'}</h2>
+       ${hard?`<p><b>${intentOK?'Interpretación correcta':'Revisa la interpretación'} · ${esc(card.intent)}</b></p>
+       <p>${sentenceOK?'Respuesta correcta':'Revisa tu respuesta en inglés'}</p>`:''}
+       <p class="cr-answer" lang="en">${esc(line)}</p><p>${esc(why)}</p>
+       ${ok?'':'<p>La frase volverá al final del viaje. Ya no se descontarán monedas por esta parada.</p>'}
+       <div class="cr-row">${action('model',icon('speaker')+'Oír respuesta')}${action('next',(finished?'Cobrar entrega':'Continuar')+icon('arrow'),'btn primary')}</div>`;
+      find('h2').focus({preventScroll:true});
+      box.scrollIntoView({block:'nearest'});
+    };
+  }
+  dashboard();
+}
+
 function labDeck(){
-  const m=training(), hasMap=group.sessions.some(x=>x.route);
+  const m=training();
   const cards=state.repairs||{};
   const count=group.sessions.reduce((n,s)=>n+(cards[s.id]?.edition===s.edition?cards[s.id].ids.length:0),0);
   const pick=group.sessions.find(s=>s.quiz.length);
   const tile=(a,art,title,desc,tone='')=>btn(a,`<span class="miniArt ${tone}">${art}</span><span class="grow"><strong>${title}</strong><small>${desc}</small></span>${icon('next')}`,'nfTile');
-  return `<div class="dock">${hasMap?tile('route',roadBadge,'En ruta con el oficial',state.routeScore?'Mejor vuelta · '+state.routeScore+'/6':'Laredo → Dallas','mint'):''}
-    ${m?tile('mission',soundBadge,'Cabina de voz',state.cabinScores?.[m[0]]?'Mejor vuelta · '+state.cabinScores[m[0]]+'/'+m[3].length:m[2]):''}
-    ${pick&&(count||!hasMap)?tile('remedial',icon('exam'),count?'Repasar errores':'Práctica rápida',count?count+' por reforzar':'5 preguntas · Sin nota','honey'):''}</div>`;
+  const careerArt=`<svg viewBox="0 0 56 36" aria-hidden="true"><path d="M9 28h38" stroke="#8ea2be" stroke-width="2"/><rect x="4" y="6" width="28" height="18" rx="2" fill="#fff"/><path d="M34 24V7h8l7 11 3 1v6H34" fill="#ffc04d"/><path fill="#224a6b" d="M37 10h4l4 7h-8Z"/><path d="M7 17h20" stroke="#188577" stroke-width="3"/><g fill="#142c41" stroke="#fff" stroke-width="2"><circle cx="12" cy="25" r="4"/><circle cx="22" cy="25" r="4"/><circle cx="35" cy="25" r="4"/><circle cx="46" cy="25" r="4"/></g></svg>`;
+  return `<section class="nflabs" aria-label="Zona de práctica"><div class="nfheading"><h2>Zona de práctica</h2><small>Sin gastar intentos</small></div><div class="dock lessonsDock">
+   ${tile('route',roadBadge,'En ruta con el oficial',group.id==='g3'?'Reto DOT · 15 paradas':state.routeScore?'Mejor vuelta · '+state.routeScore+'/6':roads[routeKey()].title,'mint')}
+   ${m?tile('mission',soundBadge,'Cabina de voz',state.cabinScores?.[m[0]]?'Mejor vuelta · '+state.cabinScores[m[0]]+'/'+m[3].length:m[2]):''}
+   ${tile('career',careerArt,'Modo carrera','Viajes y garaje','night')}
+   ${pick?tile('remedial',icon('exam'),count?'Repasar errores':'Práctica rápida',count?count+' por reforzar':'5 preguntas','honey'):''}
+  </div></section>`;
 }
+
 function goLab(route){
-  if(!current){scrollList=window.scrollY;if(!history.state?.nfLesson)history.pushState({nfLesson:true},'')}
+  if(!current&&!liveLab){scrollList=window.scrollY;if(!history.state?.nfLesson)history.pushState({nfLesson:true},'')}
   liveLab=route;
   setPage(shell('<div id="lab"></div>'));
+  if(route==='career'){career();return}
   if(route==='route'){
-    window.NFRuta($('#lab'),{onExit:exitLab,onFinish:({correct})=>{
+    if(group.id==='g3'){g3Trip();return}
+    if(group.id!=='g4'){roadTrip();return}
+    window.NFRuta($('#lab'),{speakLine:speaker,stopLine:stopVoice,onExit:exitLab,onFinish:({correct})=>{
       state.routeScore=Math.max(state.routeScore||0,correct);record();
     }});
   }else voiceCabin();
@@ -814,31 +1957,43 @@ function exitLab(){
   liveLab=null;
   if(current)detail();else home(true);
 }
-function speaker(text,slow=false){
-  const fail=()=>toast('No hay voz disponible en inglés. Lee la frase en voz alta.');
-  try{
-    const synth=window.speechSynthesis;
-    const voices=synth.getVoices(),en=voices.filter(x=>/^en\b/i.test(x.lang));
-    if(voices.length&&!en.length)return fail();
-    const v=new SpeechSynthesisUtterance(text);
-    v.rate=slow ? .66 : .92;v.lang='en-US';
-    if(en.length)v.voice=en.find(x=>x.lang==='en-US'&&x.localService)||en.find(x=>x.lang==='en-US')||en[0];
-    v.onerror=e=>{if(!['interrupted','canceled'].includes(e.error))fail()};
-    synth.cancel();synth.speak(v);
-  }catch{fail()}
-}
 function voiceCabin(){
  const m=training(current?.n),en=group.id==='av',label=(es,english)=>en?english:es;
  const lab=$('#lab'),cards=m[3],order=cards.map((_,i)=>i);
- let turn=0,errors=0,recorder,objectURL,attempt=0,timer,stream;
- const stopMic=()=>{
-   ++attempt;clearTimeout(timer);
-   if(recorder?.state==='recording')recorder.stop();
-   stream?.getTracks().forEach(t=>t.stop());recorder=stream=null;
-   if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}
-   const recButton=lab.querySelector('[data-radio="record"]');
-   if(recButton){recButton.disabled=false;recButton.textContent=label('Grabar mi voz','Record my voice');lab.querySelector('#ownVoice').textContent=label('Máximo 10 s. La grabación no se envía.','Up to 10 s. Your recording is never sent.')}
+ let turn=0,errors=0,recorder,objectURL,attempt=0,timer,limit,stream,player;
+ const supported=!!(window.MediaRecorder&&navigator.mediaDevices?.getUserMedia);
+ const radio=v=>lab.querySelector('[data-radio="'+v+'"]');
+ const initial=label('Opcional · Hasta 10 s. Tu voz no se envía y se borra al avanzar.','Optional · Up to 10 s. Never uploaded. Deleted when you move on.');
+ const noMic=label('Este navegador no permite grabar aquí. Escucha el modelo y repite en voz alta.','Recording is unavailable here. Listen to the model and repeat aloud.');
+ const recordLabel=label('Grabar mi voz','Record my voice');
+ const myLabel=label('B · Mi voz','B · My voice');
+ const playbackEnabled=enabled=>{
+   for(const v of ['question','slow','model'])if(radio(v))radio(v).disabled=!enabled;
  };
+ function stopOwn(){
+   player?.pause();
+   if(radio('mine'))radio('mine').textContent=myLabel;
+ }
+ function closeTracks(){
+   clearInterval(timer);clearTimeout(limit);
+   stream?.getTracks().forEach(t=>t.stop());
+   stream=null;
+ }
+ function stopMic(){
+   ++attempt;
+   if(recorder&&recorder.state!=='inactive'){try{recorder.stop()}catch{}}
+   closeTracks();recorder=null;
+   stopOwn();
+   if(player){player.onerror=player.onended=null;player.removeAttribute('src');player.load();player.remove();player=null}
+   if(objectURL){URL.revokeObjectURL(objectURL);objectURL=null}
+   playbackEnabled(true);
+   const b=radio('record');
+   if(!b)return;
+   b.disabled=false;b.textContent=recordLabel;b.classList.remove('cabStop');
+   radio('mine').hidden=true;
+   lab.querySelector('#ownVoice').textContent=initial;
+   lab.querySelector('.cabCompare').hidden=true;
+ }
  releaseMedia=stopMic;
  const cabBtn=(verb,label,cls='textbtn')=>`<button type="button" data-radio="${verb}" class="${cls}">${label}</button>`;
  const heading=()=>`<div class="spread"><button data-act="labExit" class="textbtn">${icon('back')}${label('Volver','Back')}</button><span class="small">${label('Sesión','Session')} ${m[0]} · ${label('Práctica sin nota','Ungraded practice')}</span></div>`;
@@ -866,7 +2021,7 @@ function voiceCabin(){
     <div class="cabHint" role="status"></div>
     <div class="cabFooter"></div>
    </div></article>
-   <p class="sub cabNote">${label('Practica con el camión estacionado. La voz depende de tu dispositivo.','Practice while parked. Voice availability depends on your device.')}</p>`;
+   <p class="sub cabNote">${label('Practica con el camión estacionado.','Practice while parked.')}</p>`;
   const find=s=>lab.querySelector(s);
   function paint(){
     find('.builder').innerHTML=chosen.length?`<strong lang="en">${esc(chosen.join(' '))}</strong>`:'<span>'+label('Toca las piezas en orden. Sobra una.','Tap the parts in order. Leave one out.')+'</span>';
@@ -876,10 +2031,14 @@ function voiceCabin(){
       find('.pool').hidden=true;
       find('.builder').classList.add('right');
       find('.cabHint').innerHTML=`<b>${label('Bien hecho.','Well done.')}</b> ${esc(reason)}`;
-      find('.cabFooter').innerHTML=`<div class="actions">${cabBtn('model',icon('speaker')+label('Oír respuesta','Listen again'),'btn outline')}
-        ${window.MediaRecorder&&navigator.mediaDevices?.getUserMedia?cabBtn('record',label('Grabar mi voz','Record my voice'),'btn outline'):''}</div>
-        <div id="ownVoice" class="tiny muted">${label('Grabación opcional de 10 s. Se descarta al avanzar y no se envía.','Optional 10 s recording. Discarded when you move on. Never sent.')}</div>
-        ${cabBtn('next',label('Continuar','Continue')+icon('arrow'),'btn primary full')}`;
+      find('.cabFooter').innerHTML=`<section class="cabStudio">
+        <div class="cabAB">${cabBtn('model',icon('speaker')+label('A · Modelo','A · Model'),'btn outline')}
+          <button type="button" class="btn outline" data-radio="mine" hidden>${myLabel}</button></div>
+        ${supported?cabBtn('record',recordLabel,'btn solid full'):''}
+        <p id="ownVoice" role="status">${supported?initial:noMic}</p>
+        <p class="cabCompare" hidden>${label('Escucha A y luego B. Compara las pausas y la última sílaba de cada palabra. Repite a tu ritmo, sin nota automática.','Play A, then B. Compare your pauses and the final syllable of each word. Try again at your pace. No automatic grading.')}</p>
+      </section>
+      ${cabBtn('next',label('Continuar','Continue')+icon('arrow'),'btn primary full')}`;
       find('.cabFooter').scrollIntoView({block:'nearest'});
     }else{
       find('.cabHint').textContent=wrong?label('Inténtalo de nuevo. ','Try again. ')+reason:label('Di tu respuesta en voz alta mientras la armas.','Say your answer aloud while you build it.');
@@ -888,36 +2047,78 @@ function voiceCabin(){
       find('[data-radio="check"]').disabled=chosen.length!==key.length;
     }
   }
+  let stopTake;
   async function recordLocal(button){
-    if(recorder?.state==='recording'){recorder.stop();return}
-    stopMic();stopVoice();const session=attempt;
-    const box=find('#ownVoice');box.textContent=label('Esperando permiso para el micrófono…','Waiting for microphone access…');
-    button.disabled=true;
+    if(recorder?.state==='recording'){stopTake();return}
+    stopVoice();stopMic();
+    const session=attempt,box=find('#ownVoice');
+    const valid=()=>session===attempt&&lab.isConnected;
+    const fail=err=>{
+      if(!valid())return;
+      stopMic();
+      box.textContent=err?.name==='NotAllowedError'
+        ?label('Sin permiso. Activa el micrófono en los permisos del sitio o continúa sin grabar.','Microphone blocked. Allow access in site settings or continue without recording.')
+        :label('No se pudo grabar. Revisa el micrófono, vuelve a intentar o continúa sin grabar.','Could not record. Check your microphone, try again or continue without recording.');
+    };
+    function finishTake(){
+      if(!valid()||recorder?.state!=='recording')return;
+      button.disabled=true;
+      try{recorder.stop();closeTracks()}catch(err){fail(err)}
+    }
+    box.textContent=label('Esperando permiso para el micrófono…','Waiting for microphone access…');
+    button.disabled=true;playbackEnabled(false);
     try{
       const audio=await navigator.mediaDevices.getUserMedia({audio:true});
-      if(session!==attempt||!lab.isConnected){audio.getTracks().forEach(t=>t.stop());return}
-      stream=audio;const capture=recorder=new MediaRecorder(audio),buffers=[];
-      capture.ondataavailable=e=>{if(e.data.size)buffers.push(e.data)};
+      if(!valid()){audio.getTracks().forEach(t=>t.stop());return}
+      stream=audio;
+      const capture=recorder=new MediaRecorder(audio),buffers=[];
+      capture.onerror=fail;
+      capture.ondataavailable=e=>{if(valid()&&e.data.size)buffers.push(e.data)};
       capture.onstop=()=>{
-        audio.getTracks().forEach(t=>t.stop());
-        if(session!==attempt||!lab.isConnected)return;
-        clearTimeout(timer);
-        const player=document.createElement('audio');player.controls=true;
-        objectURL=URL.createObjectURL(new Blob(buffers,{type:capture.mimeType}));
-        player.src=objectURL;box.replaceChildren(player);button.textContent=label('Grabar de nuevo','Record again');
+        if(!valid())return;
+        closeTracks();recorder=null;
+        if(!buffers.length){fail();return}
+        try{
+          objectURL=URL.createObjectURL(new Blob(buffers,{type:capture.mimeType||buffers[0].type}));
+          player=document.createElement('audio');
+          player.onended=()=>{if(valid())stopOwn()};
+          player.onerror=()=>{if(valid())playbackError()};
+          player.src=objectURL;find('.cabStudio').append(player);
+          playbackEnabled(true);
+          radio('mine').hidden=false;
+          button.disabled=false;button.classList.remove('cabStop');
+          button.textContent=label('Grabar de nuevo','Record again');
+          box.textContent=label('Grabación lista. Solo en este dispositivo.','Recording ready. On this device only.');
+          find('.cabCompare').hidden=false;
+        }catch(err){fail(err)}
       };
-      capture.start();button.disabled=false;
-      box.textContent=label('Grabando · máximo 10 s','Recording · up to 10 s');
-      button.textContent=label('Detener','Stop');
-      timer=setTimeout(()=>{if(capture.state==='recording')capture.stop()},10000);
-    }catch{if(session===attempt){stopMic();button.disabled=false;box.textContent=label('No se pudo usar el micrófono. Puedes repetir la frase sin grabarla.','Microphone unavailable. Practice aloud instead.')}}
+      capture.start();
+      const start=performance.now();
+      const count=()=>{button.textContent=label('Detener grabación','Stop recording')+' · '+Math.min(10,Math.floor((performance.now()-start)/1000))+' s'};
+      button.disabled=false;button.classList.add('cabStop');
+      stopTake=finishTake;count();timer=setInterval(count,250);limit=setTimeout(finishTake,10000);
+      box.textContent=label('Grabando. Di la frase y toca Detener grabación. Se detiene a los 10 s.','Recording. Say the phrase and tap Stop recording. Stops after 10 s.');
+    }catch(err){fail(err)}
+  }
+  function playbackError(){
+    stopOwn();
+    find('#ownVoice').textContent=label('No se pudo reproducir tu voz. Graba de nuevo o continúa.','Could not play your voice. Record again or continue.');
   }
   lab.onclick=e=>{
     const b=e.target.closest('button[data-radio]');if(!b||b.disabled)return;
     const v=b.dataset.radio;
     if(v==='question'||v==='slow'||v==='model'){
-      if(recorder?.state==='recording')return;
-      find('audio')?.pause();speaker(v==='model'?full:prompt,v==='slow');return;
+      stopOwn();speaker(v==='model'?full:prompt,v==='slow',b);return;
+    }
+    if(v==='mine'){
+      if(!player)return;
+      stopVoice();
+      if(!player.paused){stopOwn();return}
+      const take=player;
+      b.textContent=label('B · Detener','B · Stop');
+      take.currentTime=0;
+      take.play().catch(err=>{if(take===player&&err.name!=='AbortError')playbackError()});
+      return;
     }
     if(v==='record'){recordLocal(b);return}
     if(v==='next'){turn++;cycle();window.scrollTo(0,0);return}
@@ -935,7 +2136,7 @@ function voiceCabin(){
  }
  cycle();
 }
-// Indicadores de repaso por versión y clase: no se mezclan respuestas de otro alumno.
+
 function registerPractice(s,answers){
   state.repairs??={};
   const prev=state.repairs[s.id];
@@ -1256,13 +2457,7 @@ function share(){
   const msg=`Hola, profe. Soy ${profile?state.name:d.student}. ${group.nombre}, sesión ${current.n} · ${current.t}. Mi mejor calificación es ${d.best}/100 en ${d.attempts} de 3 intentos.`;
   modalBox('Revisa tu resultado',`<div class="stack"><p class="sub">${esc(msg)}</p><p class="tiny">Se abrirá WhatsApp con este texto. Tú decides si lo envías.</p>${external('https://wa.me/'+group.wa+'?text='+encodeURIComponent(msg),'Abrir WhatsApp '+icon('open'),'primary')}</div>`);
 }
-function listen(i){
-  const text=current.guide.sections[lesson].examples[i].en;
-  if(!window.speechSynthesis||!window.SpeechSynthesisUtterance){toast('Este navegador no tiene lectura de voz.');return}
-  stopVoice();const voice=new SpeechSynthesisUtterance(text);voice.lang='en-US';voice.rate=.82;
-  voice.onerror=e=>{if(!['canceled','interrupted'].includes(e.error))toast('No se pudo reproducir la voz. Revisa las voces en inglés del dispositivo.')};
-  window.speechSynthesis.speak(voice);
-}
+function listen(i,b){speaker(current.guide.sections[lesson].examples[i].en,false,b)}
 function toggle(a,id){const pos=a.indexOf(id);if(pos===-1)a.push(id);else a.splice(pos,1)}
 document.addEventListener('change',e=>{if(e.target.id==='showPassword')$('#groupKey').type=e.target.checked?'text':'password'});
 document.addEventListener('input',e=>{if(e.target.id==='search'){query=e.target.value;$('#list').innerHTML=rows()}});
@@ -1285,7 +2480,7 @@ document.addEventListener('submit',async e=>{
       const create=form.dataset.new==='true',pass=$('#personal').value;
       if(create&&groups.some(g=>g.clave===pass.trim()))throw new Error('Elige una contraseña personal diferente a la de acceso del grupo.');
       if(create&&pass!==$('#again').value)throw new Error('Las contraseñas personales no coinciden.');
-      const initial={...state,results:{},drafts:{}};
+      const initial={...state,results:{},drafts:{}};delete initial.career;
       const p=await Vault.open(group.id,$('#alias').value,pass,create,create?initial:blank());
       if(epoch!==token||!form.isConnected||!modal.open)return;
       profile=p;state=p.data;run=summary=null;saveError='';modal.close();
@@ -1305,7 +2500,8 @@ document.addEventListener('click',async e=>{
   if(a==='close'){modal.close();return}
   if(!group)return;
   switch(a){
-    case 'route':if(group.sessions.some(s=>s.route))goLab('route');break;
+    case 'route':goLab('route');break;
+    case 'career':goLab('career');break;
     case 'mission':if(training())goLab('mission');break;
     case 'labExit':exitLab();break;
     case 'remedial':remediation();break;
@@ -1376,7 +2572,7 @@ document.addEventListener('click',async e=>{
       const target=$('#reader');target.hidden=!target.hidden;target.innerHTML=target.hidden?'':iframe(current.book,'Libro de estudio',true);el.innerHTML=icon('book')+(target.hidden?'Leer aquí':'Cerrar libro');break;
     }
     case 'slide':lesson=i;rememberPlace();pane();break;
-    case 'listen':listen(i);break;
+    case 'listen':listen(i,el);break;
     case 'lookupGuest':checkGuest($('#examName').value.trim(),true);break;
     case 'start':start(false);break;
     case 'newDraft':modal.close();delete state.drafts[current.id];start(false);break;
