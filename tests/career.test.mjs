@@ -110,7 +110,7 @@ try{
         }
         hit('check');hit('model');
       }
-      check(t.done===before+Number(!wrong),'Incorrect completed count '+item.id);
+      check(t.done===before+Number(!wrong||group.id==='av'),'Incorrect completed count '+item.id);
       check(t.errors===errors+Number(wrong&&!item.retry),'Mistake charged twice');
       check(t.done+t.queue.length===t.count,'Queue inconsistent');
       check(!!find('next'),'Missing feedback');if(wrong)misses++;
@@ -130,6 +130,7 @@ try{
       if(id==='g3')g3Cards.forEach(([q,s])=>add(q,s.replaceAll('|',' ')));
       else{
         for(const [q,s] of [...roads[id].stops,...roads.g3.stops.slice(4),roads.g4.stops[1],roads.g4.stops[3]])add(q,s);
+        if(id==='av')for(const [q,s] of [...roads.g3.stops.slice(0,4),...[1,2,4,5].map(i=>roads.individual.stops[i])])add(q,s);
         if(id==='g4')for(const [q,,s] of [...missions.g4[3],...newG4[3]])add(q,s.replaceAll('|',' '));
       }
       load(id,{});hit('atlas');hit('see11');
@@ -142,6 +143,7 @@ try{
         check(t?.queue[0].id==='radio'+i&&t.queue.at(-1).id==='dock'+i,'Wrong dispatch or receiving');
         check(t.queue.slice(1,-1).every(x=>!(/^(radio|dock)\d/.test(x.id))),'Unrelated city in queue');
         check(t.count===5+(route.need>=1)+(route.need>=4),'Stop count');
+        if(id==='av')check(t.queue.filter(item=>/^r[0-5]$/.test(item.id)).length<=1,'Too many healthcare questions');
         check(lab.querySelector('h1').textContent===(id==='av'?route.radio.advanced:route.radio).message,'Wrong dispatch level');
         solve();hit('back');load(id,profileSave);hit('resume');
         check(state.career.trip.done===1,'Could not resume a partial trip');
@@ -165,7 +167,7 @@ try{
       load(id,{});hit('route-0');
       solve(true);hit('next');solve(true);hit('next');
       for(let k=0;k<3;k++){solve();hit('next')}
-      solve(true);hit('next');solve();hit('next');solve();hit('next');
+      if(id!=='av'){solve(true);hit('next');solve();hit('next');solve();hit('next')}
       receipt(careerCities[0].fee-5,40,1,0);
       check(state.career.skills.radio0<0,'Unreviewed mistake forgotten');
       hit('study');hit('ans0');hit('next');hit('ans0');hit('next');

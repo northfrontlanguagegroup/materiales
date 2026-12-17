@@ -122,7 +122,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
        ${shortcut('atlas','pin','Pasaporte',stamps()+' de '+routes.length+' destinos')}
        ${shortcut('study','book','Repasar frases',n?n+' para reforzar':'Práctica de tu grupo')}
       </div>
-       ${advanced&&goLab?`<section class="cr-row rc-strip"><b>Zona de práctica · Avanzado</b><div class="actions">${action('route',icon('pin')+'Mapa de 48 casos')}${action('life',icon('book')+'Inglés cotidiano')}</div></section>`:''}
+       ${advanced&&goLab?`<section class="cr-row rc-strip"><b>Zona de práctica · Avanzado</b><div class="actions">${action('route',icon('pin')+'Mapa · 12 preguntas')}${action('life',icon('book')+'Inglés cotidiano')}</div></section>`:''}
       <section class="cr-row rc-strip"><div><b>Reto semanal</b><p class="small">De lunes a domingo · ${c.weekly>=goal?'¡Meta superada!':(goal-c.weekly)+' XP para ganar 25 monedas'}</p></div>
       <div class="rc-xp"><small>${c.weekly} / ${goal} XP</small>${progress(Math.min(c.weekly,goal),goal)}</div></section>`);
   }
@@ -180,7 +180,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
        <b>${c.xp} XP · Faltan ${100-c.xp%100} XP para subir</b>${progress(c.xp%100,100)}
        <div class="cr-receipt">${[['Entregas',c.trips],['Ciudades visitadas',stamps()],['Mejor racha perfecta',c.best],['Frases acertadas a la primera dos veces o más',mastered],['Pendientes de repaso',missing().length],['Mejor semana terminada',c.record+' XP']].map(([k,v])=>`<div class="cr-row"><span>${k}</span><b>${v}</b></div>`).join('')}</div>
        ${action('study','Practicar mis frases','btn primary')}</section></div>
-      <section class="cr-card"><h2>Cómo subes de nivel</h2><p>Ganas un nivel cada 100 XP. Sumas 10 XP por parada al primer intento y 5 XP si corriges. El pago de la ruta baja 5 monedas por parada fallada, una sola vez.</p>
+      <section class="cr-card"><h2>Cómo subes de nivel</h2><p>Ganas un nivel cada 100 XP. Sumas 10 XP por parada al primer intento y 5 XP ${advanced?'si fallas y revisas la explicación':'si corriges'}. El pago de la ruta baja 5 monedas por parada fallada, una sola vez.</p>
       <p>La racha de entregas perfectas añade hasta 15 monedas por viaje. La primera vez que alcanzas la meta semanal ganas 25 monedas.</p>
       <p class="small">El nivel mide tu avance en el juego. Las prácticas no afectan tus exámenes.</p>${action('hub','Ver juegos y récords')}</section>`,true,id=>{
       if(/^drill[0-2]$/.test(id))review(+id.slice(-1));
@@ -209,7 +209,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     g2:['Eres de nacionalidad mexicana.','Tu oficio es operador.','Estás estacionado.','En este ejercicio no usas lentes.','En este viaje ficticio no has tenido accidentes.','Te quedan cuatro horas.'],
     g3:['Tu carga pesa 78,000 libras.','La caja mide 53 pies de largo.','Llevas cuatro horas manejando.','La parada está a cinco millas.','Entrega ambos documentos.','Cargaste en Laredo.'],
     g4:['Eres de México.','Saliste de Laredo.','Tu destino es Dallas.','No tienes el sello.','No puedes dormir.','Hoy has manejado cuatro horas.'],
-    av:['You have coverage.','A coworker sneezes.','Use the irregular plural.','Name the two endpoints.','Name the payment for coverage.','You keep it in your wallet.'],
+    av:['Tienes cobertura.','Un compañero estornuda.','Usa el plural irregular.','Identifica los dos extremos.','Nombra el pago de la póliza.','La guardas en tu cartera.'],
     individual:['La carga pesa 15 toneladas.','Llevas cuatro años de operador.','Pesaste la carga hace dos horas.','Cargaste en Laredo.','Llevas una hora esperando.','Comenzaste hace cuatro años.']
   };
   const cards=Object.create(null), hard=groupKey==='g3';
@@ -233,10 +233,15 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
         cards['m'+i]={q,hint,parts:line.split('|'),decoy,line:line.replaceAll('|',' '),why,where:i<4?'Parada de servicio':'Patio de maniobras'};
       });
     }
-    road('cdl','g3',4,officer,advanced?'Hand over both documents.':null);
-    road('origin','g4',1,officer,advanced?'You left Laredo.':null);
-    road('dock','g3',5,warehouse,advanced?'You loaded in Laredo.':null);
-    road('seal','g4',3,warehouse,advanced?'You do not have the seal.':null);
+    road('cdl','g3',4,officer);
+    road('origin','g4',1,officer);
+    road('dock','g3',5,warehouse);
+    road('seal','g4',3,warehouse);
+    if(advanced){
+      // Reuse recorded exchanges on distance, measurements, wait times and experience.
+      [0,1,2,3].forEach(i=>road('r'+(6+i),'g3',i,officer));
+      [1,2,4,5].forEach((i,n)=>road('r'+(10+n),'individual',i,'Conversación en ruta'));
+    }
   }
   // Keep the original quiz IDs and accept trips saved before dispatch and receiving were added.
   routes.forEach((r,i)=>{
@@ -285,11 +290,12 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       const pool=Object.keys(cards).filter(id=>/^[rm][0-9]/.test(id)&&(!route||cards[id].line!=='I am going to Dallas.'));
       const last=choose(['dock','seal']);
       used.add(cards[last].q);used.add(cards[last].line);
-      const inspections={g2:[0,1,2,3,4,5],g4:[0,2,5],av:[5],individual:[0,2]};
+      const inspections={g2:[0,1,2,3,4,5],g4:[0,2,5],av:[5,6,7,8,10,11,13],individual:[0,2]};
       const dot=choose(['cdl','origin',...inspections[groupKey].map(i=>'r'+i).filter(id=>pool.includes(id))]);
       add(dot,intro);
       while(queue.length<count-1){
-        const id=choose(pool);
+        const health=id=>/^r[0-5]$/.test(id);
+        const id=choose(advanced&&queue.some(x=>health(x.id))?pool.filter(id=>!health(id)):pool);
         if(!id)return toast('No hay suficientes ejercicios distintos para esta ruta.');
         add(id);
       }
@@ -313,14 +319,14 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     const skill=c.skills[item.id]||0;
     if(ok){
       if(event)t.extra=true;
-      t.done++;
       if(!item.retry)c.skills[item.id]=Math.max(1,skill+1);
     }else{
       if(!item.retry)t.errors++;
       c.skills[item.id]=Math.max(-4,Math.min(-1,skill-1));
     }
     t.queue.shift();
-    if(!ok)t.queue.push({...item,retry:true});
+    if(ok||advanced)t.done++;
+    else t.queue.push({...item,retry:true});
   }
   function scenario(t,item,card){
     const r=routes[t.route],opts=shuffle(card.options);
@@ -331,7 +337,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       <div class="cr-stops" aria-hidden="true">${Array.from({length:t.count},(_,i)=>`<i class="${i<t.done?'done':i===t.done?'here':''}"></i>`).join('')}</div>
       <div class="eyebrow">${card.where} · ${esc(r.load)}${card.phase==="dock"?" · "+esc(r.stop):""}</div><h1 lang="en">${esc(card.q)}</h1>
       </section><section class="cr-card rc-scenario">
-      <h2 ${advanced?'lang="en"':''}>${esc(card.task)}</h2>
+      <h2>${esc(card.task)}</h2>
       <details><summary>Ver pista</summary><p>${esc(card.hint)}</p></details>
       ${opts.map((answer,i)=>action('say'+i,`<span>${'ABC'[i]}</span><b lang="en">${esc(answer)}</b>`,'rc-answer')).join('')}
       </section></div>`,true,id=>{
@@ -343,7 +349,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       const box=find('.rc-scenario');
       box.classList.add(ok?'cr-good':'cr-miss');
       box.innerHTML=`<h2 tabindex="-1">${ok?item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP':item.retry?'Repasemos la clave':'Revisa el mensaje · −5 monedas'}</h2>
-        ${ok?'':`<p>Elegiste <span lang="en">“${esc(response)}”</span>. Repetirás esta parada sin otro descuento.</p>`}
+        ${ok?'':`<p>Elegiste <span lang="en">“${esc(response)}”</span>. ${advanced?'Puedes practicarla después de la entrega.':'Repetirás esta parada sin otro descuento.'}</p>`}
         <p>Practica esta respuesta en voz alta</p><b class="cr-answer" lang="en">${esc(card.line)}</b>
         <p>${esc(card.why)}</p>${action('next',(t.queue.length?'Continuar':'Cobrar entrega')+icon('arrow'),'btn primary')}`;
       box.querySelector('h2').focus({preventScroll:true});
@@ -410,7 +416,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     frame(`<div class="rc-feature">${scene(t.route,city,c.visits[t.route]===1?'¡Nuevo sello!':'Entrega completada')}
       <section class="rc-bill"><div class="eyebrow">${t.count-t.errors} de ${t.count} al primer intento</div>
         <h2>+${xp} XP · +${coins} monedas</h2>
-        ${row('Pago base',fee)}${t.errors?row('Paradas corregidas','−'+5*t.errors):row('Racha perfecta de '+c.streak,'+'+streak)}
+        ${row('Pago base',fee)}${t.errors?row(advanced?'Paradas para repasar':'Paradas corregidas','−'+5*t.errors):row('Racha perfecta de '+c.streak,'+'+streak)}
         ${t.extra?row('Aviso de despacho','+5'):''}${bonus?row('Reto semanal','+25'):''}
         ${before<level()?'<b>¡Subiste al nivel '+level()+'!</b>':''}
         ${unlock.length?`<p>Ya puedes viajar a ${unlock.join(' y ')}.</p>`:''}
@@ -431,7 +437,7 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
     const stage=item.retry?'Repaso':`Parada ${t.count-t.queue.filter(x=>!x.retry).length+1} de ${t.count}`;
     const title=routes[t.route].city;
     const event=item.dispatch&&!item.retry;
-    const typed=!item.retry&&!item.help&&(!hard&&item.dispatch==='radio'||(c.skills[item.id]||0)>=1||advanced&&(c.skills[item.id]||0)>=0);
+    const typed=!item.retry&&!item.help&&(!hard&&item.dispatch==='radio'||(c.skills[item.id]||0)>=1);
     const words=line.split(' '), missing=words.length<=3?words.length-1:words.length-2;
     const options=shuffle(decoy&&!parts.includes(decoy)?[...parts,decoy]:parts);
     const intents=hard?shuffle(card.choices):[];
@@ -498,11 +504,11 @@ export function startCareer({lab,group,state,profile,record,speaker,stopVoice,ic
       save();
       const box=find('.cr-work');
       box.classList.add(ok?'cr-good':'cr-miss');
-      box.innerHTML=`<h2 tabindex="-1">${ok?item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP'+(event?' · +5 monedas':''):item.retry?'Practiquemos otra vez':'Vuelve a intentarlo · −5 monedas'}</h2>
+      box.innerHTML=`<h2 tabindex="-1">${ok?item.retry?'¡Corregido! · +5 XP':'¡Correcto! · +10 XP'+(event?' · +5 monedas':''):item.retry?'Practiquemos otra vez':advanced?'Revisa la respuesta · −5 monedas':'Vuelve a intentarlo · −5 monedas'}</h2>
        ${hard?`<p><b>${intentOK?'Interpretación correcta':'Revisa la interpretación'} · ${esc(card.intent)}</b></p>
        <p>${sentenceOK?'Respuesta correcta':'Revisa tu respuesta en inglés'}</p>`:''}
        <p class="cr-answer" lang="en">${esc(line)}</p><p>${esc(why)}</p>
-       ${ok?'':'<p>La frase volverá al final del viaje. Ya no se descontarán monedas por esta parada.</p>'}
+       ${ok?'':advanced?'<p>Puedes repasar esta frase cuando termines el viaje.</p>':'<p>La frase volverá al final del viaje. Ya no se descontarán monedas por esta parada.</p>'}
        <div class="cr-row">${action('model',icon('speaker')+'Oír respuesta')}${action('next',(finished?'Cobrar entrega':'Continuar')+icon('arrow'),'btn primary')}</div>`;
       box.querySelector('h2').focus({preventScroll:true});
       box.scrollIntoView({block:'nearest'});

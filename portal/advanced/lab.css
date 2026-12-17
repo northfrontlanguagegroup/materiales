@@ -73,3 +73,17 @@
 .ax-choose select{min-width:0;flex:1 1 270px;max-width:100%;color:var(--ink);background:var(--white);font:inherit;padding:12px;border:1px solid var(--muted);border-radius:11px}
 .ax-choose label{font-size:1rem;margin:0}
 @media(max-width:550px){.ax-tracks button{font-size:.92rem;padding:9px 3px}.ax-tracks small{font-size:.74rem}.ax-choose button{width:100%}}
+.ax-mode{padding:5px 12px;border-radius:12px;background:var(--fog);font-size:.9rem}
+.ax-mode .textbtn,.ax-work .textbtn{color:var(--green);font-size:.9rem;text-decoration:underline;text-underline-offset:3px}
+.ax-clue{margin:0;font-size:.91rem;color:var(--green);background:var(--mint);border-radius:10px;padding:10px 14px}
+.ax-case .ax-side{gap:10px}
+.ax-case .ax-work{gap:9px}
+.ax-case .ax-option{align-items:center;padding:10px 12px}
+@media(max-width:800px){
+ .ax-case .ax-mapframe{display:grid;grid-template-columns:minmax(120px,40%) minmax(0,1fr);align-items:center}
+ .ax-case .ax-readout{padding:10px 12px;font-size:.84rem;gap:5px}
+ .ax-case .ax-readout .ax-row{gap:3px 6px}
+ .ax-case .ax-side{padding:14px}
+ .ax-case .ax-option{min-height:50px}
+ .ax-case .ax-mode{padding:3px 10px}
+}

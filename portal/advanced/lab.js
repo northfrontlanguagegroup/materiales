@@ -1,4 +1,4 @@
-// Mapa esquemático de práctica. Cada curva enlaza dos ciudades y representa seis casos.
+// Mapa esquemático de práctica. Cada curva enlaza dos ciudades y tiene seis unidades de distancia.
 const axStops=[
   [124,409,'Laredo',-1,8],[182,356,'San Antonio',-1,-8],[229,306,'Austin',1,38],
   [257,257,'Waco',-1,-5],[300,210,'Dallas',1],[273,157,'Oklahoma City',-1],
@@ -54,7 +54,7 @@ function advancedMap(done=0){
     ${[-21,-8,18].map(x=>`<circle cx="${x}" cy="11" r="6.3" fill="${ink}" stroke="#fffced" stroke-width="1.3"/><circle cx="${x}" cy="11" r="2.1" fill="#c5d9d9"/>`).join('')}
   </g>`;
   const leg=Math.min(7,Math.floor(done/6));
-  return `<svg xmlns="http://www.w3.org/2000/svg" class="ax-map" viewBox="0 0 720 450" style="width:100%;height:auto;display:block" role="img" aria-label="Mapa esquemático. ${done===48?'Llegada a Chicago':axStops[leg][2]+' a '+axStops[leg+1][2]}. ${Math.floor(done)} de 48 casos." font-family="Arial, sans-serif">
+  return `<svg xmlns="http://www.w3.org/2000/svg" class="ax-map" viewBox="0 0 720 450" style="width:100%;height:auto;display:block" role="img" aria-label="Mapa esquemático. ${done===48?'Llegada a Chicago':axStops[leg][2]+' a '+axStops[leg+1][2]}. ${Math.floor(done/4)} de 12 preguntas." font-family="Arial, sans-serif">
     <defs>
       <linearGradient id="${id}land" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#f3d395"/><stop offset=".45" stop-color="#f7eac8"/><stop offset="1" stop-color="#c4dcad"/></linearGradient>
       <pattern id="${id}grid" width="45" height="45" patternUnits="userSpaceOnUse"><path d="M45 0H0V45" stroke="#546a51" stroke-width="1" opacity=".24" fill="none"/><circle r="2" fill="#546a51" opacity=".22"/></pattern>
@@ -118,7 +118,7 @@ function moveTruck(root,from,to){
   };
   if(svg.axMoving)cancelAnimationFrame(svg.axMoving);
   const leg=Math.min(7,Math.floor(end/6));
-  svg.setAttribute('aria-label',`Mapa esquemático. ${end===48?'Llegada a Chicago':axStops[leg][2]+' a '+axStops[leg+1][2]}. ${Math.floor(end)} de 48 casos.`);
+  svg.setAttribute('aria-label',`Mapa esquemático. ${end===48?'Llegada a Chicago':axStops[leg][2]+' a '+axStops[leg+1][2]}. ${Math.floor(end/4)} de 12 preguntas.`);
   svg.querySelectorAll('.ax-pin').forEach((pin,j)=>{
     pin.setAttribute('fill',j*6<=end?'#057d72':'#112d40');
     pin.nextElementSibling.setAttribute('fill',j*6<=end?'#fff9dc':'#ffcc67');
@@ -135,7 +135,7 @@ function moveTruck(root,from,to){
   svg.axMoving=requestAnimationFrame(step);
 }
 
-function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progress,shuffle,exitLab,onRelease,goLab,topics,cases:workCases,classCases,storageKey='nf.av.practice.1'}){
+function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progress,shuffle,exitLab,onRelease,goLab,topics,cases:workCases,classCases,normalCases,normalClasses,storageKey='nf.av.practice.1'}){
   let local=true,voice=null;
   const el=selector=>lab.querySelector(selector);
   const btn=(id,label,style='btn outline')=>`<button type="button" class="${style}" data-ax="${id}">${label}</button>`;
@@ -175,17 +175,29 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
     if(!trip||!Array.isArray(trip.queue)||!trip.queue.every((k,i)=>valid(k)&&Math.floor((48-trip.queue.length+i)/6)===Math.floor(k/6))||new Set(trip.queue).size!==trip.queue.length||
         !Array.isArray(trip.errors)||!trip.errors.every(valid)||new Set(trip.errors).size!==trip.errors.length)track.trip=null;
   }
-  let academic,track,cases,stages;
+  const size=12;
+  const uniqueIds=ids=>Array.isArray(ids)&&ids.every(valid)&&new Set(ids).size===ids.length;
+  // Keep prior 48-case results separate. A new cycle will prioritize its unfinished cases.
+  for(const track of [a,a.course]){
+    const r=track.round;
+    if(!r||!uniqueIds(r.ids)||r.ids.length!==size||!Number.isInteger(r.done)||r.done<0||r.done>size||
+       ![r.errors,r.hardIds].every(list=>uniqueIds(list)&&list.every(id=>r.ids.slice(0,r.done).includes(id))))track.round=null;
+    if(!track.round||!uniqueIds(track.pool)||track.pool.length%size||track.pool.some(id=>track.round.ids.includes(id)))track.pool=[];
+    if(!Number.isInteger(track.best12)||track.best12<0||track.best12>size)delete track.best12;
+  }
+  a.hard=a.hard===true;
+  let academic,track,stages;
   function selectTrack(course){
     academic=course;
     track=academic?a.course:a;
-    cases=academic?classCases:workCases;
     stages=academic?classStages:workStages;
   }
   selectTrack(a.selected!=='work'&&!(a.trip&&!a.selected));
+  const bank=hard=>academic?(hard?classCases:normalClasses):(hard?workCases:normalCases);
   const tabs=()=>`<div class="ax-tracks" role="group" aria-label="Tipo de recorrido">
-    <button data-ax="course" aria-pressed="${academic}">Mis 44 sesiones<small>48 casos de clase</small></button>
-    <button data-ax="work" aria-pressed="${!academic}">Inglés en ruta<small>48 casos de operación</small></button></div>`;
+    <button data-ax="course" aria-pressed="${academic}">Mis 44 sesiones<small>Temas de clase</small></button>
+    <button data-ax="work" aria-pressed="${!academic}">Inglés en ruta<small>Situaciones de trabajo</small></button></div>`;
+
   const save=()=>{
     if(profile){record();return}
     try{localStorage.setItem(storageKey,JSON.stringify(a));local=true}catch{local=false;toast('Solo podemos conservar tu avance durante esta sesión.')}
@@ -227,106 +239,134 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
   }
   const results=(label,count,total)=>`<div class="ax-row"><b>${label}</b><strong>${count} / ${total}</strong></div>${progress(count,total)}`;
   const option=(id,i,value)=>btn(id+i,`<b>${'ABC'[i]}</b><span lang="en">${esc(value)}</span>`,'ax-option');
-  const checkpoint=()=>track.trip?48-track.trip.queue.length:0;
-  let chosen=0,browsing=false;
+  const checkpoint=()=>track.round?.done||0;
+  const legAt=done=>Math.min(7,Math.floor(done*8/size));
+  const position=done=>done*48/size;
+  const destination=done=>done===size?'Llegaste a Chicago':stops[legAt(done)]+' → '+stops[legAt(done)+1];
+  const difficulty=()=>`<div class="ax-row ax-mode"><b>${a.hard?'Reto extra':'Nivel normal'}</b>${btn('expert',a.hard?'Volver a normal':'Más reto','textbtn')}</div>`;
+  let chosen=0;
+  function startRound(){
+    if(!track.pool.length){
+      // Four rounds visit each topic every time and cover each case exactly once.
+      const pending=new Set(!track.round?track.trip?.queue:[]);
+      const groups=stages.map((_,i)=>shuffle(Array.from({length:6},(_,j)=>6*i+j))
+        .sort((x,y)=>Number(pending.has(y))-Number(pending.has(x))));
+      for(let n=0;n<4;n++){
+        groups.forEach((group,i)=>track.pool.push(...group.splice(0,1+(n+i)%2)));
+      }
+    }
+    track.round={ids:track.pool.splice(0,size),done:0,errors:[],hardIds:[]};
+    save();runCase();
+  }
   function road(){
-    const t=track.trip,done=checkpoint();
-    if(t&&!t.queue.length&&!browsing)return arrival();
+    const t=track.round,done=checkpoint(),resume=t&&done<size;
+    const legacy=track.trip?48-track.trip.queue.length:0;
     page(`${tabs()}<section class="ax-board">
-      <div class="ax-mapframe">${advancedMap(done)}
-        <div class="ax-readout">${results('Casos resueltos',done,48)}<small>Laredo → Chicago · Mapa ilustrativo</small></div>
+      <div class="ax-mapframe">${advancedMap(position(done))}
+        <div class="ax-readout">${results('Laredo → Chicago',done,size)}<small>${resume?'En ruta · '+destination(done):'Una vuelta por ocho tramos'}</small></div>
       </div>
-      <div class="ax-side"><div class="eyebrow">8 etapas · 48 casos</div>
+      <div class="ax-side"><div class="eyebrow">12 preguntas por vuelta</div>
         <h1>En ruta con el oficial</h1>
-        <p>${academic?'Un caso por sesión y cuatro retos integradores. Practica las clases 1 a 44 en inglés.':'Resuelve cambios de cita, discrepancias en documentos y conversaciones en bodega.'} Los errores vuelven al final de cada etapa.</p>
-        ${t&&!t.queue.length?btn('results','Ver resultado final','btn primary'):t?`<strong>${t.expert?'Experto':'Reto mixto'} · Etapa ${1+Math.floor(done/6)}</strong>
-          ${btn('resume','Continuar a '+stops[1+Math.floor(done/6)]+icon('arrow'),'btn primary')}`:
-          `${btn('mixed','Reto mixto · 24 respuestas escritas','btn primary')}${btn('expert','Experto · 48 respuestas escritas')}`}
-        <small>${t?'Puedes salir y continuar desde aquí.':'Cada caso requiere elegir una respuesta. En las paradas de escritura tendrás que reconstruir una expresión sin ver las opciones.'}</small>
-        ${Number.isInteger(track.best)?`<b>Récord · ${track.best} de 48 al primer intento</b>`:''}
+        <p>${academic?'Combina temas de distintas clases, desde entrevistas hasta cocina y vida diaria.':'Practica con el oficial, despacho y personal de bodega.'} Elige una respuesta y revisa la explicación. Cada pregunta cuenta una sola vez.</p>
+        ${difficulty()}
+        ${resume?btn('resume','Continuar · Pregunta '+(done+1)+' de 12'+icon('arrow'),'btn primary'):btn('mixed',(t?'Nueva vuelta':'Empezar')+' · 12 preguntas'+icon('arrow'),'btn primary')}
+        ${done===size?btn('results','Ver mi última vuelta'):''}
+        <small>${a.hard?'Mensajes más largos y opciones parecidas.':'Mensajes breves con pistas en español.'} Puedes cambiar el nivel durante la vuelta.</small>
+        ${Number.isInteger(track.best12)?`<b>Mejor vuelta · ${track.best12} de ${size}</b>`:''}
+        ${legacy||track.best!=null?`<details><summary>Historial del recorrido anterior</summary><p>${legacy?legacy+' casos resueltos. ':''}${track.best!=null?'Mejor resultado anterior · '+track.best+' aciertos.':''}</p></details>`:''}
       </div></section>
       ${academic?`<section class="ax-card ax-choose"><label for="ax-lesson">Practicar una clase sin cambiar el avance del mapa</label>
        <div class="ax-row"><select id="ax-lesson">${classNames.map((_,k)=>`<option value="${k}" ${chosen===k?'selected':''}>${labelFor(k)}</option>`).join('')}</select>${btn('one','Practicar esta clase','btn solid')}</div></section>`:''}
-      <div class="ax-row"><h2>Bitácora de ruta</h2>${btn('life','Inglés cotidiano'+icon('next'),'textbtn')}</div>
-      <div class="ax-stages">${stages.map((s,i)=>`<section class="ax-card"><div class="ax-row"><span class="ax-num">${String(i+1).padStart(2,'0')}</span>
-      <small>${Math.min(6,Math.max(0,done-i*6))} / 6</small></div>
-      <b lang="en">${s}</b><p>${stops[i]} → ${stops[i+1]}</p></section>`).join('')}</div>`,id=>{
-      if(id==='one'&&academic){chosen=Number(el('#ax-lesson').value);return runCase(chosen)}
-      if(['expert','mixed'].includes(id)&&!track.trip){
-        track.trip={expert:id==='expert',errors:[],queue:stages.flatMap((_,i)=>shuffle(Array.from({length:6},(_,j)=>6*i+j)))};
-        save();return runCase();
-      }
+      <div class="ax-row"><h2>Temas del recorrido</h2>${btn('life','Inglés cotidiano'+icon('next'),'textbtn')}</div>
+      <div class="ax-stages">${stages.map((s,i)=>{
+        const ids=t?.ids.filter(k=>Math.floor(k/6)===i)||[];
+        return `<section class="ax-card"><div class="ax-row"><span class="ax-num">${String(i+1).padStart(2,'0')}</span>
+          ${ids.length?`<small>${ids.filter(k=>t.ids.indexOf(k)<done).length} de ${ids.length}</small>`:''}</div><b lang="en">${s}</b></section>`;
+      }).join('')}</div>`,id=>{
+      if(academic)chosen=Number(el('#ax-lesson').value);
+      if(id==='one'&&academic)return runCase(chosen);
+      if(id==='expert'){a.hard=!a.hard;save();return road()}
+      if(id==='mixed'&&!resume)return startRound();
       if(id==='results')return arrival();
-      if(id==='resume'&&track.trip)runCase();
+      if(id==='resume'&&resume)runCase();
     });
   }
-  function runCase(practiceIndex=null){
-    const single=practiceIndex!==null;
-    const t=single?{queue:[practiceIndex],errors:[],expert:true}:track.trip;
-    const done=checkpoint(),k=t.queue[0],leg=Math.floor(k/6);
+  function runCase(practiceIndex=null,review=false){
+    const single=practiceIndex!==null,t=track.round,done=checkpoint(),k=single?practiceIndex:t.ids[done];
     if(!valid(k))return arrival();
-    const [q,log,line,wrong,other,why,word]=cases[k],choices=shuffle([line,wrong,other]);
-    const retry=t.errors.includes(k);
+    const back=review?arrival:road;
+    const hard=review?t.hardIds.includes(k):a.hard;
+    const [q,log,line,wrong,other,why,word,hint]=bank(hard)[k],choices=shuffle([line,wrong,other]);
+    const tag=single?(review?'Repaso libre':'Práctica libre'):`Pregunta ${done+1} de ${size}`;
+    const label=single?(review?'Volver al resultado':'Elegir otra clase'):done+1===size?'Ver resultados':'Continuar';
+    const next=()=>btn('next',label+icon('arrow'),'btn primary');
     let phase='pick';
-    page(`<div class="ax-row"><h1>${academic?labelFor(k):stages[leg]}</h1><span class="ax-tag">${single?'Práctica libre':(retry?'Repaso':'Etapa '+(leg+1)+' / 8')+' · '+(done%6+1)+' de 6'}</span></div>
+    page(`<div class="ax-row"><h1>${academic?labelFor(k):stages[Math.floor(k/6)]}</h1><span class="ax-tag">${tag}</span></div>
       <section class="ax-board ax-case">
-      <div class="ax-mapframe">${advancedMap(done)}
-        <div class="ax-readout">${results(single?'Avance del recorrido':stops[leg]+' → '+stops[leg+1],done,48)}
-        <p>${single?'Sin alterar tu puntuación':(t.expert?'Experto':'Reto mixto')+' · '+t.errors.length+' casos para reforzar'}</p></div></div>
+      <div class="ax-mapframe">${advancedMap(position(done))}
+        <div class="ax-readout">${results(single?'Avance de tu vuelta':destination(done),done,size)}
+        ${single?'<small>Tu resultado no cambia.</small>':''}</div></div>
       <div class="ax-side">
-        <div class="ax-row"><b>${academic?'Conversation':'Incoming message'}</b>${listen('read')}${listen('slow','Lento')}</div>
+        <div class="ax-row">${listen('read')}${listen('slow','Más lento')}</div>
         <p class="ax-question" lang="en">${esc(q)}</p>
-        <div class="ax-log" lang="en"><strong>${academic?'Context':'Driver’s notes'}</strong><p>${esc(log)}</p></div>
-        <div class="ax-stack ax-work"><b>Choose the most accurate reply.</b>${choices.map((v,i)=>option('say',i,v)).join('')}</div>
+        <div class="ax-log"><strong>${academic?'Contexto':'Notas del operador'}</strong><p lang="en">${esc(log)}</p></div>
+        <div class="ax-stack ax-work"><div class="ax-row"><b>Elige la respuesta</b>
+        ${hint?btn('hint','Ver pista','textbtn'):''}</div>
+        <p class="ax-clue" hidden></p>
+        ${choices.map((v,i)=>option('say',i,v)).join('')}${review?'':difficulty()}</div>
       </div></section>`,id=>{
       if(id==='read'||id==='slow')return speak(q,id==='slow' ? .75 : 1);
-      if(phase==='feedback'){
+      if(phase!=='pick'){
+        if(id==='next')return single?back():t.done<size?runCase():arrival();
+        if(id==='repeat'&&single)return runCase(k,review);
         if(id==='answer')return speak(line);
-        if(id==='next')return single?road():t.queue.length?runCase():arrival();
-        if(id==='repeat'&&single)return runCase(k);
+        if(id==='write'&&phase==='feedback'){
+          phase='write';silence();
+          el('.ax-work').innerHTML=`<label for="ax-input"><b>Completa la frase · Opcional</b></label>
+            <p class="ax-gap" lang="en">${esc(line).replace(esc(word),`<mark>${esc(mask(word))}</mark>`)}</p>
+            <input id="ax-input" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false">
+            <div class="ax-row">${btn('check','Comprobar','btn solid')}${next()}</div>`;
+          return wireInput();
+        }
+        if(id==='check'&&phase==='write'){
+          const input=el('#ax-input');
+          if(!input.value.trim())return input.focus();
+          const ok=norm(input.value)===norm(word);
+          phase='written';
+          el('.ax-work').innerHTML=`<div class="ax-note ${ok?'':'ax-miss'}" role="status"><h2>${ok?'¡Bien escrito!':'La expresión era “'+esc(word)+'”'}</h2><p lang="en">${esc(line)}</p></div>
+            <div class="ax-row">${listen('answer','Oír modelo')}${next()}</div>`;
+          el('[data-ax="next"]').focus();
+        }
         return;
       }
-      if(phase==='write'){
-        if(id==='skip')return grade(false,'');
-        if(id!=='check')return;
-        const value=el('#ax-input').value.trim();
-        if(!value)return el('#ax-input').focus();
-        return grade(norm(value)===norm(word),value);
+      if(id==='expert'&&!review){a.hard=!a.hard;save();return runCase(practiceIndex)}
+      if(id==='hint'&&hint){
+        const clue=el('.ax-clue');
+        clue.textContent=hint;clue.hidden=!clue.hidden;
+        const trigger=el('[data-ax="hint"]');
+        trigger.textContent=clue.hidden?'Ver pista':'Ocultar pista';
+        trigger.setAttribute('aria-expanded',String(!clue.hidden));return;
       }
       if(!/^say[012]$/.test(id))return;
-      const choice=choices[+id[3]];
-      if(choice!==line)return grade(false,choice);
-      if(!t.expert&&k%2===0)return grade(true);
-      phase='write';silence();
-      const box=el('.ax-work');
-      box.innerHTML=`<h2>Ahora dilo por escrito</h2>
-        <p>Recupera la expresión exacta que elegiste. Cada punto equivale a una letra.</p>
-        <p class="ax-gap" lang="en">${esc(line).replace(esc(word),`<mark>${esc(mask(word))}</mark>`)}</p>
-        <input id="ax-input" maxlength="100" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Expresión en inglés">
-        <div class="ax-row">${btn('skip','Ver solución','textbtn')}${btn('check','Comprobar','btn primary')}</div>`;
-      wireInput();
-    },road,single?'Volver al mapa':'Pausar y ver mapa');
-    function grade(ok,answer){
-      if(phase==='feedback')return;
+      const ok=choices[+id[3]]===line;
       phase='feedback';silence();
-      t.queue.shift();
-      if(!ok){
-        if(!retry)t.errors.push(k);
-        t.queue.splice(5-done%6,0,k);
+      if(!single){
+        t.done++;
+        if(!ok)t.errors.push(k);
+        if(hard)t.hardIds.push(k);
+        if(t.done===size)track.best12=Math.max(track.best12||0,size-t.errors.length);
+        save();
+        moveTruck(lab,position(done),position(t.done));
+        el('.ax-readout').innerHTML=results(destination(t.done),t.done,size);
       }
-      if(!single)save();
-      const now=checkpoint();
-      if(ok&&!single)moveTruck(lab,done,now);
-      if(!single)el('.ax-readout').innerHTML=results(stops[leg]+' → '+stops[leg+1],now,48);
       const box=el('.ax-work');
       box.innerHTML=`<div class="ax-note ${ok?'':'ax-miss'}">
-        <h2 tabindex="-1">${single?(ok?'¡Correcto!':'Revisa la explicación'):ok?now%6===0?'¡Llegaste a '+stops[leg+1]+'!':retry?'¡Corregido!':'¡Correcto!':'Vuelve a intentarlo en esta etapa'}</h2>
-        ${!ok&&answer?`<p>Tu respuesta fue <span lang="en">“${esc(answer)}”</span>.</p>`:''}
-        <b lang="en">${esc(line)}</b><p>${esc(why)}</p>
-        <p lang="en">Say it aloud. Now explain the same point in your own words.</p>
-        </div><div class="ax-row">${listen('answer','Oír modelo')}${single?btn('repeat','Reintentar'):''}${btn('next',single?'Elegir otra clase':t.queue.length?'Continuar':'Ver resultados','btn primary')}</div>`;
+        <h2 tabindex="-1">${ok?'¡Correcto!':'Así se responde'}</h2>
+        <b lang="en">${esc(line)}</b><p>${esc(why)}</p></div>
+        <div class="ax-row">${listen('answer','Oír respuesta')}${next()}</div>
+        <div class="ax-row">${btn('write','Practicar por escrito','textbtn')}${single?btn('repeat','Reintentar','textbtn'):''}</div>`;
       box.querySelector('h2').focus({preventScroll:true});box.scrollIntoView({block:'nearest'});
-    }
+    },back,single?review?'Volver al resultado':'Volver al mapa':'Pausar y ver mapa');
   }
   function wireInput(){
     const input=el('#ax-input');
@@ -334,19 +374,24 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
     input.focus({preventScroll:true});input.scrollIntoView({block:'nearest'});
   }
   function arrival(){
-    const t=track.trip;
-    if(!t||t.queue.length)return road();
-    track.best=Math.max(track.best||0,48-t.errors.length);save();
+    const t=track.round;
+    if(t?.done!==size)return road();
     page(`${tabs()}<section class="ax-board"><div class="ax-mapframe">${advancedMap(48)}</div>
-      <div class="ax-side"><span class="eyebrow">48 casos completados</span><h1>Welcome to Chicago!</h1>
-      ${results('Al primer intento',48-t.errors.length,48)}
-      <p>Récord de ruta · ${track.best} / 48</p>${btn('again','Iniciar otra ruta','btn primary')}${btn('life','Cambiar a inglés cotidiano')}${btn('career','Modo carrera')}</div></section>
-      ${academic?btn('browse','Practicar una clase','btn outline'):''}<h2>Resultados por etapa</h2><div class="ax-stages">${stages.map((s,i)=>`<div class="ax-card"><b>${s}</b>${results('Aciertos',6-t.errors.filter(k=>Math.floor(k/6)===i).length,6)}</div>`).join('')}</div>
-      ${t.errors.length?`<h2>Repasa tus correcciones</h2>${t.errors.map(k=>`<details class="ax-card"><summary lang="en">${esc(cases[k][0])}</summary><b lang="en">${esc(cases[k][2])}</b><p>${esc(cases[k][5])}</p></details>`).join('')}`:''}`,id=>{
-      if(id==='browse'){browsing=true;return road()}
-      if(id==='again'){browsing=false;track.trip=null;save();road()}
-    });
+      <div class="ax-side"><span class="eyebrow">Vuelta completa · 12 preguntas</span><h1>Welcome to Chicago!</h1>
+      ${results('Aciertos',size-t.errors.length,size)}
+      <p>Mejor vuelta · ${track.best12} de ${size}</p>
+      ${t.errors.length?`<p>Puedes repasar ${t.errors.length===1?'un error':t.errors.length+' errores'} a tu ritmo. Tu resultado se conserva.</p>`:'<p>¡Todas correctas! Prueba otra vuelta con nuevas situaciones.</p>'}
+      ${btn('again','Otra vuelta · 12 preguntas','btn primary')}${btn('map','Ver mapa y temas')}${btn('life','Inglés cotidiano','textbtn')}</div></section>
+      ${t.errors.length?`<h2>Repaso opcional</h2>${t.errors.map(k=>{
+        const [q,,line,,,why]=bank(t.hardIds.includes(k))[k];
+        return `<section class="ax-card"><div class="ax-row"><b>${academic?labelFor(k):stages[Math.floor(k/6)]}</b>${btn('redo'+k,'Reintentar','textbtn')}</div>
+          <details><summary lang="en">${esc(q)}</summary><b lang="en">${esc(line)}</b><p>${esc(why)}</p></details></section>`;
+      }).join('')}`:''}`,id=>{
+      if(id==='again')return startRound();
+      if(id.startsWith('redo')&&t.errors.includes(+id.slice(4)))return runCase(+id.slice(4),true);
+    },road,'Volver al mapa');
   }
+
   const marks=['01','02','03','04','05','06','07','08','09','10','11','12','13','14','15','16'];
   const headings=['La casa y la mesa','Vida y trabajo','Sociedad e ideas','El día a día'];
   function library(){
@@ -354,7 +399,7 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
     page(`<section class="ax-hero"><div class="eyebrow">Inglés para la vida diaria</div>
       <h1>English beyond the road</h1>
       <p>De objetos cotidianos a conversaciones difíciles. Elige un tema y cambia la dificultad cuando quieras.</p>
-      <div class="actions">${btn('mix','Reto combinado · 12','btn primary')}${n?btn('fix','Repasar errores · '+n):''}${btn('map',icon('pin')+'Mapa del oficial')}</div>
+      <div class="actions">${btn('mix','Reto combinado · 12','btn primary')}${n?btn('fix','Repasar errores · '+Math.min(n,12)):''}${btn('map',icon('pin')+'Mapa del oficial')}</div>
       <div class="ax-track">${results('Expresiones con dos aciertos seguidos',known(),terms.size)}</div></section>
       ${headings.map((heading,j)=>`<h2>${heading}</h2><div class="ax-stages">${topics.slice(j*4,j*4+4).map((topic,i)=>{
         const count=topic.words.filter((_,n)=>a.words[topic.id+'.'+n]===2).length;
@@ -363,14 +408,14 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
           <small>${count} de 18 aprendidas</small>${progress(count,18)}`,'ax-card ax-topic tone'+j);
       }).join('')}</div>`).join('')}`,id=>{
       if(id==='mix'){
-        const deck=shuffle(topics).slice(0,12).map((t,i)=>t.id+'.'+(i%3*6+Math.floor(Math.random()*6)));
+        const deck=shuffle(topics).slice(0,12).map((t,i)=>t.id+'.'+(Math.floor(i/4)*6+Math.floor(Math.random()*6)));
         return quiz(deck,false,library);
       }
       if(id==='fix'&&n)return quiz(shuffle(missed()).slice(0,12),false,library);
       if(id.startsWith('topic'))return subject(topics[+id.slice(5)]);
     });
   }
-  function subject(topic,level=2){
+  function subject(topic,level=1){
     const keys=topic.words.map((_,i)=>topic.id+'.'+i).slice(6*level,6*level+6);
     const back=()=>subject(topic,level);
     page(`<section class="ax-hero"><div class="eyebrow">${esc(topic.title)}</div>
@@ -399,18 +444,19 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
     function next(){
       if(!queue.length){
         return page(`<div class="ax-center ax-card"><span class="eyebrow">Ronda completa</span><h1>${deck.length-wrong.size} de ${deck.length} al primer intento</h1>
-          <p>${wrong.size?'Ya corregiste los errores. Vuelve a practicar para fijar las expresiones.':'Prueba estas frases en una conversación.'}</p>
+          <p>${wrong.size?'Puedes repasar estas expresiones cuando quieras.':'Prueba estas frases en una conversación.'}</p>
           ${[...wrong].map(k=>`<div class="ax-log"><b>${esc(terms.get(k).word[0])}</b> · ${esc(terms.get(k).word[1])}</div>`).join('')}
-          <div class="actions">${btn('again','Repetir','btn primary')}${btn('life','Más temas')}</div></div>`,id=>{
+          <div class="actions">${wrong.size?btn('review','Repasar errores · '+wrong.size,'btn primary'):''}${btn('again','Repetir ronda')}${btn('life','Más temas')}</div></div>`,id=>{
+          if(id==='review')return quiz(shuffle([...wrong]),written,back);
           if(id==='again')quiz(shuffle(deck),written,back);
         },back,'Volver');
       }
       const k=queue[0],{topic,word:[word,es,example,x,y,why],i}=terms.get(k);
-      const line=example.replace('___',word),options=shuffle([word,x,y]),retry=wrong.has(k);
+      const line=example.replace('___',word),options=shuffle([word,x,y]);
       let checked=false;
       page(`<section class="ax-card ax-center">
         ${results(esc(topic.title)+' · '+levels[Math.floor(i/6)],done,deck.length)}
-        <span class="eyebrow">${retry?'Segunda oportunidad':written?'Escritura':'Inglés en contexto'}</span>
+        <span class="eyebrow">${written?'Escritura':'Inglés en contexto'}</span>
         <h1 lang="en">${esc(example).replace('___',written?`<mark>${esc(mask(word))}</mark>`:'______')}</h1>
         <div class="ax-stack ax-work">
           ${written?`<label for="ax-input">Escribe la expresión que significa “${esc(es)}”.</label>
@@ -426,13 +472,12 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
           if(id==='check'&&!el('#ax-input').value.trim())return el('#ax-input').focus();
           const answer=id==='skip'?'':written?el('#ax-input').value:options[+id.slice(-1)];
           const ok=norm(answer)===norm(word);
-          checked=true;queue.shift();
+          checked=true;queue.shift();done++;
           if(ok){
-            done++;
-            if(!retry)a.words[k]=a.words[k]===1||a.words[k]===2?2:1;
-          }else{wrong.add(k);a.words[k]=-1;queue.push(k)}
+            a.words[k]=a.words[k]===1||a.words[k]===2?2:1;
+          }else{wrong.add(k);a.words[k]=-1}
           save();
-          el('.ax-work').innerHTML=`<div class="ax-note ${ok?'':'ax-miss'}"><h2 tabindex="-1">${ok?retry?'¡Corregido!':'¡Correcto!':'La repetirás al final'}</h2>
+          el('.ax-work').innerHTML=`<div class="ax-note ${ok?'':'ax-miss'}"><h2 tabindex="-1">${ok?'¡Correcto!':'Para repasar'}</h2>
              <b lang="en">${esc(line)}</b><p>${esc(word)} · ${esc(es)}</p><p>${esc(why)}</p></div>
              <div class="ax-row">${listen('read')}${btn('next',queue.length?'Continuar':'Resultados','btn primary')}</div>`;
           el('.ax-work h2').focus();
@@ -445,7 +490,7 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
     const words=keys.map(k=>terms.get(k).word[0]);
     page(`<section class="ax-card ax-center"><span class="eyebrow">Conversación · ${esc(topic.title)}</span>
       <h1 lang="en">${esc(topic.prompt)}</h1><div class="actions">${listen('prompt')}${listen('slow','Más lento')}</div>
-      <p>Responde en voz alta durante un minuto o escribe tu versión. Usa dos expresiones del tema, da un ejemplo y considera otro punto de vista.</p>
+      <p>Contesta en voz alta o por escrito. Empieza con dos frases y usa una expresión del tema.</p>
       <div class="ax-tags">${words.map(w=>`<span lang="en">${esc(w)}</span>`).join('')}</div>
       <textarea aria-label="Respuesta en inglés" id="ax-text" rows="5" maxlength="3000" placeholder="I’d say…"></textarea>
       <div class="ax-row"><span class="small" id="ax-count">0 palabras</span>${btn('model','Comparar con el modelo','btn primary')}</div>
@@ -455,7 +500,7 @@ function advancedPractice({lab,route,state,profile,record,esc,icon,toast,progres
       if(id!=='model')return;
       el('.ax-feedback').innerHTML=`<div class="ax-note"><strong>Una forma de responder</strong><p lang="en">${esc(topic.model)}</p>
         ${listen('sample','Oír respuesta')}<p>${esc(topic.tip)}</p>
-        <p>¿Diste una razón concreta? ¿Usaste dos expresiones y un conector como “although” o “however”? Repite tu respuesta con una mejora.</p></div>`;
+        <p>¿Explicaste tu idea? Si quieres subir el nivel, agrega un ejemplo con “although” o “however”.</p></div>`;
       el('.ax-feedback').scrollIntoView({block:'nearest'});
     },back,'Volver al tema');
     el('#ax-text').oninput=e=>{

@@ -23,9 +23,10 @@ try{
   await page.goto('https://advanced.invalid/');
   const report=await page.evaluate(async()=>{
     const {advancedPractice}=await import('/portal/advanced/lab.js');
-    const {topics,cases,classCases}=await import('/portal/advanced/content.js');
+    const data=await import('/portal/advanced/content.js');
+    const {topics,cases,classCases,normalCases,normalClasses}=data;
     const lab=document.querySelector('#lab');
-    const counts={checks:0,expert:0,mixed:0,retries:0,interruptions:0};
+    const counts={checks:0,rounds:0,questions:0,standalone:0,interruptions:0,writing:0,hints:0,reviewed:0};
     const check=(ok,msg)=>{
       if(!ok)throw Error(msg+'\n'+lab.innerText.slice(0,600));
       counts.checks++;
@@ -44,150 +45,191 @@ try{
       }
       return out;
     };
-    let state,saved,release=empty;
+    let state,saved={},release=empty;
     function load(profile){
       release();
       state=profile?structuredClone(saved):{};
-      advancedPractice({lab,state,profile,route:'route',topics,cases,classCases,shuffle,esc,
+      advancedPractice({lab,state,profile,route:'route',...data,shuffle,esc,
         record:()=>{saved=structuredClone(state)},icon:empty,toast:empty,progress:empty,
         exitLab:empty,goLab:empty,onRelease:cleanup=>{release=cleanup}});
     }
-    const trip=()=>state.advanced.trip;
+    const track=kind=>kind==='course'?state.advanced.course:state.advanced;
+    const round=kind=>track(kind).round;
+    const bank=(kind,hard)=>kind==='course'?(hard?classCases:normalClasses):(hard?cases:normalCases);
     const truck=()=>lab.querySelector('.ax-truck')?.getAttribute('transform');
     const verifyMap=done=>{
       const label=lab.querySelector('.ax-map')?.getAttribute('aria-label')||'';
-      check(!!truck()&&label.includes(' '+done+' de 48'),'Truck position or map progress missing');
+      check(!!truck()&&label.includes(' '+done+' de 12 '),'Missing map progress for '+done);
     };
-    function interrupt(profile){
-      const expected=JSON.stringify(trip());
-      hit('back');load(profile);
-      check(JSON.stringify(trip())===expected,'Trip changed on re-entry');
-      hit('resume');counts.interruptions++;
-    }
-    function answer(k,correct=true){
-      const buttons=[...lab.querySelectorAll('[data-ax^="say"]')];
-      check(buttons.length===3,'Expected three distinct choices');
-      const button=buttons.find(b=>b.querySelector('span').textContent===cases[k][correct?2:3]);
-      check(button,'Missing expected reply');
-      button.click();
-    }
     const input=()=>lab.querySelector('#ax-input');
-    function submit(value,enter=false){
-      input().value=value;
-      if(enter)input().dispatchEvent(new KeyboardEvent('keydown',{key:'Enter'}));
-      else hit('check');
+    function assertQuestion(row){
+      check(lab.textContent.includes(row[0]),'Wrong prompt for selected track and difficulty: '+row[0]);
+      check(lab.textContent.includes(row[1]),'Missing context');
+      const options=[find('say0'),find('say1'),find('say2')];
+      check(options.every(Boolean)&&row.slice(2,5).every(s=>options.some(b=>b.textContent.endsWith(s))),'Missing answer or distractors');
+      return options;
     }
-    const assertOrder=()=>{
-      const q=trip().queue;
-      check(new Set(q).size===q.length,'Duplicate queued case');
-      check(q.every((k,i)=>Math.floor(k/6)===Math.floor((48-q.length+i)/6)),'A case crossed a stage boundary');
-    };
-    check(cases.length===48&&new Set(cases.map(c=>c[0])).size===48,'Expected 48 distinct cases');
-    for(const row of cases){
-      check(row.length===7&&new Set(row.slice(2,5)).size===3,'Invalid case');
-      check(row[2].split(row[6]).length===2,'Writing target must occur exactly once');
+    function answer(row,ok=true){
+      const choices=assertQuestion(row);
+      if(row[7]){
+        const clue=lab.querySelector('.ax-clue');
+        check(clue?.hidden,'The hint should be hidden initially');
+        hit('hint');
+        check(!clue.hidden&&clue.textContent===row[7],'Incorrect hint');
+        hit('hint');check(clue.hidden,'The hint could not be closed');
+        counts.hints++;
+      }
+      const chosen=choices.find(b=>b.textContent.endsWith(row[ok?2:3]));
+      chosen.click();
+      check(!input()&&!!find('next'),'A scored answer must not require writing');
+      const note=lab.querySelector('.ax-note');
+      check(note&&note.textContent.includes(row[5]),'Missing explanation');
+    }
+    function writing(row,kind,correct){
+      const snapshot=JSON.stringify(round(kind));
+      hit('write');
+      check(!!input(),'Missing optional writing field');
+      input().value=correct?row[6]:'unrelated words';
+      hit('check');
+      check(!!find('next')&&!find('next').disabled,'Writing blocked progression');
+      check(!!lab.querySelector('.ax-note.ax-miss')===!correct,'Wrong writing feedback');
+      check(JSON.stringify(round(kind))===snapshot,'Writing changed the score or progress');
+      counts.writing++;
+    }
+    function interrupt(profile,kind){
+      const before=JSON.stringify(round(kind)),hard=!!state.advanced.hard;
+      hit('back');
+      hit(kind==='course'?'work':'course');
+      hit(kind);
+      load(profile);
+      check(!!state.advanced.hard===hard,'Difficulty changed after reopening');
+      check(JSON.stringify(round(kind))===before,'The saved round changed on re-entry');
+      hit('resume');
+      counts.interruptions++;
+    }
+    function standalone(hard){
+      const before=JSON.stringify(round('course'));
+      for(let k=0;k<48;k++){
+        const select=lab.querySelector('#ax-lesson');
+        check(select&&select.options.length===48,'Missing class selector or integrative lessons');
+        select.value=String(k);hit('one');
+        answer(bank('course',hard)[k],k%3!==0);
+        hit('next');
+        check(JSON.stringify(round('course'))===before,'Standalone practice changed round progress');
+        counts.standalone++;
+      }
     }
     check(topics.length===16&&topics.every(t=>t.words.length===18),'Expected 16 topics of 18 expressions');
-    for(const mode of ['expert','mixed']){
-      const profile=mode==='expert';
-      if(profile)saved={};
-      load(profile);hit('work');hit(mode);
-      let writeCount=0;
-      for(let done=0;done<48;done++){
-        assertOrder();
-        const k=trip().queue[0];
-        verifyMap(done);
-        const before=truck();
-        check(lab.querySelector('.ax-question').textContent===cases[k][0],'Incorrect incoming message');
-        check(lab.querySelector('.ax-log p').textContent===cases[k][1],'Incorrect context');
-        if(done===6||done===42)interrupt(profile);
-        answer(k);
-        const needsWriting=mode==='expert'||k%2===1;
-        check(!!input()===needsWriting,'Unexpected writing frequency');
-        if(needsWriting){
-          if(!writeCount){
-            input().value='unfinished';interrupt(profile);answer(k);
-            check(!input().value,'Unsubmitted text persisted');
-            submit('   ');
-            check(input()&&!find('next'),'Empty answer was graded');
+    for(const rows of [cases,classCases,normalCases,normalClasses]){
+      check(rows.length===48,'Wrong case count');
+      for(const row of rows){
+        check(row.length>=7&&new Set(row.slice(2,5)).size===3,'Invalid answer set');
+        check(row[6]&&row[2].split(row[6]).length===2,'Writing target must occur exactly once');
+        if(rows===normalCases||rows===normalClasses)check(!!row[7]?.trim(),'Missing Spanish hint');
+      }
+    }
+    // Use a fresh profile for the default level and a guest for the harder level.
+    for(const hard of [false,true]){
+      const profile=!hard;
+      load(profile);
+      check(!state.advanced.hard&&!!find('one'),'New learners should see the regular classroom track');
+      if(hard)hit('expert');
+      check(!!state.advanced.hard===hard,'Home difficulty switch failed');
+      for(const kind of ['course','work']){
+        if(kind==='work')hit('work');
+        const other=kind==='work'?'course':'work';
+        const untouched=JSON.stringify(round(other));
+        const rows=bank(kind,hard),seen=new Set();
+        hit('mixed');
+        for(let n=0;n<4;n++){
+          if(n)hit('again');
+          const t=round(kind);
+          check(t&&t.ids.length===12&&new Set(t.ids).size===12&&t.done===0,'Expected a fresh 12-question round');
+          const ids=[...t.ids];
+          check(new Set(ids.map(k=>Math.floor(k/6))).size===8,'Missing a topic in this round');
+          for(const k of ids){
+            check(Number.isInteger(k)&&k>=0&&k<48&&!seen.has(k),'Repeated or invalid case across four rounds');
+            seen.add(k);
           }
-          const word=cases[k][6];
-          check(!lab.querySelector('.ax-work .ax-option'),'Choices exposed during recall');
-          check(lab.querySelector('.ax-gap mark')?.textContent!==word,'Expression not hidden');
-          submit(' '+word.toUpperCase().replaceAll("'","’")+'. ',!!(done%2));writeCount++;
+          const wrong=[];
+          for(let i=0;i<12;i++){
+            const k=ids[i],row=rows[k];
+            if(n===0&&i===1){
+              hit('expert');
+              check(!!state.advanced.hard!==hard&&round(kind).done===i,'In-question difficulty switch failed');
+              assertQuestion(bank(kind,!hard)[k]);
+              hit('expert');
+              check(!!state.advanced.hard===hard,'Failed to restore level');
+            }
+            if(n===0&&i===2&&kind==='course'){
+              hit('back');standalone(hard);hit('resume');
+            }
+            if(i===5)interrupt(profile,kind);
+            verifyMap(i);
+            const before=truck();
+            const correct=n===1||i%4!==0;
+            if(!correct)wrong.push(k);
+            answer(row,correct);
+            check(round(kind).done===i+1&&round(kind).ids.join()===ids.join(),'Unexpected requeue or skipped question');
+            check(round(kind).errors.join()===wrong.join(),'Wrong score or error IDs');
+            verifyMap(i+1);
+            check(truck()!==before,'Truck did not advance');
+            if(i===3||i===7)writing(row,kind,i===3);
+            hit('next');counts.questions++;
+          }
+          check(!!find('again'),'No results after 12 replies');
+          check(track(kind).best12===(n===0?9:12),'Best score not preserved');
+          hit('back');hit('results');
+          check(!!find('again')&&track(kind).best12===(n===0?9:12),'Last result not accessible');
+          const final=JSON.stringify(round(kind));
+          check(lab.querySelectorAll('[data-ax^="redo"]').length===wrong.length,'Incorrect review list');
+          check(lab.querySelector('.ax-side').textContent.includes((12-wrong.length)+' / 12'),'Wrong final score');
+          for(const k of wrong){
+            hit('redo'+k);answer(rows[k]);hit('next');
+            check(!!find('again')&&JSON.stringify(round(kind))===final,'Optional review affected final score');
+            counts.reviewed++;
+          }
+          counts.rounds++;
         }
-        check(!trip().errors.length&&trip().queue.length===47-done,'Correct response not accepted');
-        check(lab.querySelector('.ax-note')?.textContent.includes(cases[k][5]),'Missing feedback');
-        verifyMap(done+1);
-        check(truck()!==before,'The truck failed to advance');
-        counts[mode]++;
-        if(done===47)load(profile);
-        else hit('next');
+        check(seen.size===48,'Four rounds did not cover every lesson');
+        check(JSON.stringify(round(other))===untouched,'Work and course tracks shared progress');
+        hit('back');
       }
-      check(writeCount===(profile?48:24),'Unexpected written response count');
-      check(!!find('again')&&state.advanced.best===48,'Perfect score missing after restart');
-      check(lab.querySelectorAll('.ax-stages .ax-card').length===8,'Missing stage results');
-      hit('again');
-      check(!trip()&&find(mode),'Unable to start another trip');
     }
-    // Exercise a wrong reply, a wrong written expression and a skipped answer.
-    // Miss one case in each stage twice, once before and once after re-entering.
-    const profile=true;
-    load(profile);hit('expert');
-    for(let leg=0;leg<8;leg++){
-      const first=trip().queue[0],before=truck();
-      if(leg%3===0)answer(first,false);
-      else{
-        answer(first);
-        if(leg%3===1)submit('unrelated answer');
-        else hit('skip');
-      }
-      check(truck()===before,'The truck moved after an incorrect response');
-      check(trip().queue[5]===first&&trip().queue.length===48-leg*6,'Wrong case not deferred within stage');
-      check(trip().errors.length===leg+1,'Wrong first-attempt score');
-      assertOrder();
-      hit('next');interrupt(profile);
-      for(let j=0;j<5;j++){
-        const k=trip().queue[0];
-        check(k!==first,'Repeated case too early');
-        answer(k);submit(cases[k][6]);hit('next');
-      }
-      check(trip().queue[0]===first,'Missing end-of-stage retry');
-      answer(first,false);
-      check(trip().errors.length===leg+1,'Retry counted as a new error');
-      assertOrder();
-      hit('next');answer(first);submit(cases[first][6]);hit('next');
-      counts.retries++;
+    // Migrate without discarding prior records, and finish even if every response is wrong.
+    const legacy={queue:Array.from({length:41},(_,i)=>i+7),errors:[2],expert:true};
+    saved={advanced:{selected:'work',trip:structuredClone(legacy),best:38}};
+    load(true);
+    hit('mixed');
+    const ids=round('work').ids;
+    check(!state.advanced.hard&&ids[1]!==6&&ids[2]!==6,'Legacy progress or difficulty migration failed');
+    for(const [i,k] of ids.entries()){
+      if(i===5)hit('expert');
+      answer(bank('work',i>=5)[k],false);
+      if(i===11){hit('back');load(true);hit('results')}
+      else hit('next');
     }
-    check(find('again')&&trip().queue.length===0,'Failed to finish after corrections');
-    check(lab.querySelector('.ax-side').textContent.includes('40 / 48'),'Incorrect first-attempt result');
-    check(state.advanced.best===48,'A lower score erased a previous record');
-    check(lab.querySelectorAll('details.ax-card').length===8,'Missing review items');
-    check([...lab.querySelectorAll('.ax-stages .ax-card')].every(row=>row.textContent.includes('5 / 6')),'Incorrect stage breakdown');
-    const before=JSON.stringify(trip());
-    hit('course');
-    const lesson=k=>{
-      check(lab.querySelector('.ax-question').textContent===classCases[k][0],'Incorrect session');
-      const choice=[...lab.querySelectorAll('[data-ax^="say"]')].find(b=>b.querySelector('span').textContent===classCases[k][2]);
-      check(!!choice,'Missing correct answer');
-      choice.click();
-      submit(classCases[k][6]);
-      check(lab.querySelector('.ax-note').textContent.includes(classCases[k][5]),'Missing session feedback');
-      hit('next');
-    };
-    for(let i=0;i<48;i++){
-      lab.querySelector('#ax-lesson').value=String(i);hit('one');lesson(i);
-      check(!state.advanced.course.trip,'An individual exercise changed the route');
+    check(round('work').done===12&&round('work').errors.length===12&&track('work').best12===0,'All mistakes must still finish the round');
+    check(JSON.stringify(saved.advanced.trip)===JSON.stringify(legacy)&&saved.advanced.best===38,'Historical results lost');
+    hit('redo'+ids[1]);answer(normalCases[ids[1]]);hit('next');
+    hit('redo'+ids[7]);answer(cases[ids[7]]);hit('next');
+    hit('life');hit('topic0');
+    check(find('level1').getAttribute('aria-pressed')==='true','Unexpected initial vocabulary level');
+    hit('write');
+    for(let i=0;i<6;i++){hit('skip');hit('next')}
+    check(find('review')&&lab.textContent.includes('0 de 6'),'Writing should finish after six prompts');
+    hit('life');hit('mix');
+    for(let i=0;i<12;i++){
+      const line=lab.querySelector('h1').textContent;
+      const items=topics.flatMap(topic=>topic.words).filter(row=>row[2].replace('___','______')===line);
+      check(items.length>0,'Missing word when grading mixed vocabulary');
+      const choice=[0,1,2].find(n=>items.every(row=>find('pick'+n).querySelector('span').textContent!==row[0]));
+      hit('pick'+choice);hit('next');
     }
-    hit('expert');
-    for(let i=0;i<48;i++){
-      const k=state.advanced.course.trip.queue[0];
-      verifyMap(i);lesson(k);
-      if(i===16){hit('back');hit('work');hit('course');hit('resume')}
-    }
-    check(state.advanced.course.best===48,'Course not successfully completed');
-    check(JSON.stringify(trip())===before,'The two routes shared progress');
-    counts.sessions=48;counts.standalone=48;
+    check(find('review')&&lab.textContent.includes('0 de 12'),'Mixed vocabulary must stop at twelve even after mistakes');
+    hit('review');
+    check(!!find('pick0'),'Optional review did not start');
+
     release();
     return counts;
   });

@@ -12,11 +12,11 @@ const careerCities=[
       why:'“Instead of” significa “en lugar de”. Cambió la entrada (gate), pero “still” indica que sigue el mismo andén (dock).',
       hint:'Distingue qué cambió y qué sigue igual.',
       advanced:{
-        message:'Your 10 a.m. slot at Dock 14 stands. Only the gate assignment has changed, from 2 to 3.',
-        task:'Confirm the update without requesting an unnecessary change.',
+        message:'Your 10 a.m. slot at Dock 14 stands. Only the gate changed from 2 to 3.',
+        task:'Confirma el cambio sin pedir otra cita.',
         options:['I’ll use Gate 3 and keep the 10 a.m. slot at Dock 14.','I’ll use Gate 3 once you reschedule my 10 a.m. slot.','I’ll keep Gate 2 and report to Dock 3 at 10 a.m.'],
         why:'Aquí “stands” significa “sigue en pie”. “Only” limita el cambio a la entrada. “Reschedule” implicaría mover la cita.',
-        hint:'Identify the one detail that changed.'
+        hint:'¿Qué dato cambió y cuáles siguen igual?'
       }
     },
     dock:{
@@ -26,11 +26,11 @@ const careerCities=[
       why:'“Deliver” es entregar y “pick up” es recoger. Para contestar “What are you hauling?” nombra tu carga después del verbo.',
       hint:'Piensa en el sentido del viaje y en el nombre de la carga.',
       advanced:{
-        message:'The screen shows a pickup for Dock 14. Can you confirm what you’re actually here for?',
-        task:'Correct the record politely and identify your freight.',
+        message:'The screen shows a pickup at Dock 14. What are you here for?',
+        task:'Aclara con cortesía qué vienes a hacer y qué traes.',
         options:['I’m here to deliver auto parts. Could you check the entry?','I’m here for the auto parts pickup. Could you confirm it?','I’ve delivered the auto parts already. Can I leave?'],
         why:'“I’m here to” presenta tu propósito. “I’ve delivered” afirma que ya completaste la entrega, mientras que “pickup” invierte la operación.',
-        hint:'Distinguish an intended delivery from a completed one.'
+        hint:'Distingue lo que vienes a hacer de lo que ya hiciste.'
       }
     }
   },
@@ -45,11 +45,11 @@ const careerCities=[
       why:'“Fifteen minutes early” significa un cuarto de hora antes. La cita es a las 9:30 y el registro a las 9:15.',
       hint:'“Early” indica que debes restar tiempo.',
       advanced:{
-        message:'Your noon appointment has been moved up by half an hour. Gate B opens for check-in a quarter of an hour before your new slot.',
-        task:'Report the earliest check-in time and the revised appointment.',
+        message:'Noon appointment moved up 30 minutes. Gate B check-in opens a quarter of an hour before.',
+        task:'Indica cuándo abre el registro y a qué hora quedó la cita.',
         options:['Check-in opens at 11:15 a.m. for an 11:30 a.m. slot.','Check-in opens at 11:45 a.m. for a noon slot.','Check-in opens at 12:15 p.m. for a 12:30 p.m. slot.'],
         why:'“Moved up” adelanta la cita media hora desde el mediodía. A las 11:30 resta “a quarter of an hour”, otros 15 minutos.',
-        hint:'Apply the changes in order, starting at noon.'
+        hint:'Empieza al mediodía y aplica los cambios en orden.'
       }
     },
     dock:{
@@ -59,11 +59,11 @@ const careerCities=[
       why:'“Equipment” son aparatos o maquinaria. “Frozen food” es comida congelada. En inglés “equipment” es incontable y va sin “an”.',
       hint:'¿Transportas aparatos o el producto que enfrían?',
       advanced:{
-        message:'Receiving has this down as a shipment of refrigerated goods. Is that description accurate?',
-        task:'Correct the description without making claims about the trailer.',
+        message:'Receiving listed your load as refrigerated goods. Is that right?',
+        task:'Corrige la descripción sin suponer qué tipo de caja traes.',
         options:['It’s refrigeration equipment, not refrigerated goods.','It’s refrigerated food in a temperature-controlled trailer.','The trailer is refrigerated, but the shipment is empty.'],
         why:'“Refrigeration equipment” es equipo para enfriar. En “refrigerated goods”, el participio describe mercancía que se mantiene fría. No conocemos el tipo de caja.',
-        hint:'Focus on the cargo, independently of how it travels.'
+        hint:'Piensa en la mercancía y para qué sirve.'
       }
     }
   },
@@ -78,11 +78,11 @@ const careerCities=[
       why:'“Sixteen” es 16 y “sixty” es 60. Fíjate en “-teen” y “-ty”. El 601 es la referencia, no el andén.',
       hint:'“Read back” pide repetir un dato para confirmarlo.',
       advanced:{
-        message:'The first text listed Dock 60 in error. The correction reads “one six.” Your reference, 601, is unaffected.',
-        task:'Acknowledge the correction and retain the right reference.',
+        message:'The text listed Dock 60 in error. Correction: “one six.” Reference 601 is unaffected.',
+        task:'Confirma el andén corregido y el número de referencia.',
         options:['Dock sixteen, reference six oh one.','Dock sixty, reference six oh one.','Dock sixteen, reference six one zero.'],
         why:'“In error” descarta el dato anterior. “One six” dicta 1 y 6 por separado. “Unaffected” conserva la referencia original.',
-        hint:'Separate the corrected assignment from the unchanged identifier.'
+        hint:'Revisa cuál número se corrigió y cuál sigue igual.'
       }
     },
     dock:{
@@ -92,11 +92,11 @@ const careerCities=[
       why:'“How many boxes?” pide contar cajas. “On two pallets” explica sobre cuántas tarimas van las ocho cajas.',
       hint:'Observa el sustantivo que sigue a “how many”.',
       advanced:{
-        message:'My count is seven boxes across two pallets. Your packing list shows eight boxes in total. Do the counts match?',
-        task:'State the discrepancy and request a recount without assigning blame.',
+        message:'I counted seven boxes on two pallets. Your list shows eight boxes. Do the counts match?',
+        task:'Explica la diferencia y pide otro conteo sin culpar a nadie.',
         options:['We’re one box short by that count. Could we count again?','There’s one extra box. Could we check the pallets?','Both counts match because we have two pallets.'],
         why:'“One box short” expresa que falta una caja. “By that count” aclara que el resultado depende del conteo, sin atribuir culpas.',
-        hint:'Compare the number of boxes, then ask for verification.'
+        hint:'Compara las cajas y luego pide verificar la cantidad.'
       }
     }
   },
@@ -111,11 +111,11 @@ const careerCities=[
       why:'“Employees only” limita el acceso a empleados. “Before” marca qué va primero. Puedes repetir la secuencia con “first” y “then”.',
       hint:'Busca la instrucción que aplica a “deliveries”.',
       advanced:{
-        message:'Unless you’ve already checked in online, stop at the north gate before reporting to Dock 8. Your online check-in is still pending.',
-        task:'Confirm the sequence that applies to your current status.',
+        message:'Unless you’ve checked in online, visit the north gate before Dock 8. Online check-in still pending.',
+        task:'Confirma el orden de tus paradas según tu registro.',
         options:['I’ll check in at the north gate before reporting to Dock 8.','I’ll go straight to Dock 8 because I started the form.','I’ll report to Dock 8 and check in at the gate afterward.'],
         why:'“Unless” introduce una excepción. “Pending” indica que el registro sigue pendiente, así que todavía no cumples la condición para omitirlo.',
-        hint:'Decide if starting the form satisfies the exception.'
+        hint:'¿Basta con empezar el trámite para cumplir la condición?'
       }
     },
     dock:{
@@ -125,11 +125,11 @@ const careerCities=[
       why:'“Here’s” significa “aquí tiene” al entregar algo. “Packing list” enumera la mercancía. “Appointment” se refiere a la cita.',
       hint:'Busca el documento específico que pidió.',
       advanced:{
-        message:'Could you leave us a copy of the packing list and hold on to the original in case the office asks for it?',
-        task:'Confirm who keeps each document.',
+        message:'Leave a packing list copy. Hold on to the original in case the office requests it.',
+        task:'Confirma quién se queda con cada documento.',
         options:['I’ll leave you a copy and keep the original with me.','I’ll keep the copy and hand over the original.','I’ll leave both documents with the office for now.'],
         why:'“Hold on to” significa conservar. El pronombre “it” retoma “the original”. “In case” anticipa una posible petición posterior.',
-        hint:'Track what the clerk asks you to keep.'
+        hint:'Fíjate en qué documento te piden conservar.'
       }
     }
   },
@@ -144,11 +144,11 @@ const careerCities=[
       why:'“ETA” es la hora estimada de llegada. “Delay” es un retraso, así que suma 20 minutos a la hora inicial.',
       hint:'Si llevas retraso, llegarás más tarde.',
       advanced:{
-        message:'The receiver can hold Dock 12 until 2:45 p.m. Your ETA has slipped from 2:20 to 2:55. Ask whether they can still take you.',
-        task:'Request an exception without assuming the dock will stay open.',
+        message:'They’ll hold Dock 12 until 2:45 p.m. Your ETA has slipped from 2:20 to 2:55.',
+        task:'Pregunta si aún te reciben sin darlo por hecho.',
         options:['My ETA is 2:55. Could you hold the dock for ten more minutes?','My ETA is 2:55. Thanks for confirming the extension.','I’ll be there by 2:45, so I won’t need an extension.'],
         why:'“Has slipped” indica que la llegada se retrasó. “Could you hold…?” solicita una prórroga. “Thanks for confirming” daría por hecho el permiso.',
-        hint:'Compare the latest ETA with the time the dock is being held until.'
+        hint:'Compara tu nueva hora de llegada con el límite del andén.'
       }
     },
     dock:{
@@ -158,11 +158,11 @@ const careerCities=[
       why:'“Spell” pide las letras una por una. La cuarta letra de “solar” es A. En inglés, A suena parecido a “ei” y E a “i”.',
       hint:'Mira la vocal antes de la última letra.',
       advanced:{
-        message:'The last two digits on this label could be 13 or 30. I can’t make them out. Can you confirm?',
-        task:'Your copy shows 13. Read back the number two ways to remove doubt.',
+        message:'I can’t make out the last two digits. Does the label say 13 or 30?',
+        task:'Tu copia dice 13. Repite el número de dos maneras.',
         options:['Thirteen. That’s one three.','Thirty. That’s three zero.','Thirteen. That’s three one.'],
         why:'“Make out” es lograr distinguir algo. Repetir “thirteen” como “one three” evita confundirlo con “thirty” o invertir las cifras.',
-        hint:'Make sure the spoken number and the individual digits agree.'
+        hint:'Verifica que el número completo y las cifras por separado coincidan.'
       }
     }
   },
@@ -177,11 +177,11 @@ const careerCities=[
       why:'“Appointment number” identifica la cita y “load number” identifica el viaje de carga. Aquí piden la cita y las cifras van en orden 1, 2, 0.',
       hint:'Identifica el tipo de número antes de elegir las cifras.',
       advanced:{
-        message:'Quote LA-120 at Gate 7. That code supersedes the appointment reference LA-102, but it doesn’t replace your load ID, LA-210.',
-        task:'Confirm the two active identifiers and their purpose.',
+        message:'Quote LA-120 at Gate 7. It supersedes appointment code LA-102. Your load ID remains LA-210.',
+        task:'Confirma los dos códigos vigentes y para qué sirven.',
         options:['I’ll quote LA-120 at the gate and keep LA-210 as the load ID.','I’ll quote LA-102 at the gate and keep LA-210 as the load ID.','I’ll quote LA-210 at the gate and replace the load ID with LA-120.'],
         why:'“Supersedes” indica que la nueva referencia sustituye a la anterior. “Quote” aquí significa proporcionar un código, no cotizar un precio.',
-        hint:'Only one of the two kinds of reference was updated.'
+        hint:'Solo cambió uno de los dos tipos de referencia.'
       }
     },
     dock:{
@@ -191,11 +191,11 @@ const careerCities=[
       why:'“Signed” indica que ya lleva firma. “Could you sign it?” pide firmar la copia que tienes. “Print” solo pide imprimir.',
       hint:'Elige el verbo que expresa la acción pendiente.',
       advanced:{
-        message:'I’ve emailed you a copy of the receipt. Does that settle everything for Dock 21?',
-        task:'The attachment is unsigned. Acknowledge receipt and request a signed version.',
+        message:'I emailed your receipt for Dock 21. Does that settle everything?',
+        task:'El archivo llegó sin firma. Confirma que lo recibiste y pide una copia firmada.',
         options:['I got the file, but it’s unsigned. Could you send a signed copy?','I haven’t received your email. Could you resend the same file?','That settles it. The signed copy came through.'],
         why:'“Unsigned” describe un documento sin firma. “I got the file” confirma la recepción del archivo sin dar el asunto por resuelto.',
-        hint:'Acknowledge what arrived and distinguish it from what is missing.'
+        hint:'Distingue lo que ya recibiste de lo que aún falta.'
       }
     }
   },
@@ -210,11 +210,11 @@ const careerCities=[
       why:'“Footwear” agrupa zapatos y otros tipos de calzado. “Clothing” se refiere a prendas de vestir. El mensaje asigna un andén a cada categoría.',
       hint:'“Foot” significa pie. Busca la categoría que corresponde.',
       advanced:{
-        message:'Gate A handles all deliveries. Dock 9 takes clothing except footwear, which is handled separately at Dock 4.',
-        task:'Confirm the exception that applies to your shipment.',
+        message:'All deliveries use Gate A. Clothing goes to Dock 9, except footwear, which goes to Dock 4.',
+        task:'Confirma la entrada y el andén para tu carga.',
         options:['I’ll check in at Gate A for the footwear delivery at Dock 4.','I’ll skip Gate A since footwear is handled separately.','I’ll check in at Gate A and deliver the footwear to Dock 9.'],
         why:'“Except” excluye el calzado de la asignación al andén 9. La regla general de entrada por Gate A sigue vigente para todos.',
-        hint:'Identify the rule that has an exception and the one that applies to everyone.'
+        hint:'Fíjate en qué regla tiene una excepción y cuál aplica a todos.'
       }
     },
     dock:{
@@ -224,11 +224,11 @@ const careerCities=[
       why:'“Where” pide un lugar. “Did you pick up” pregunta por el origen en pasado. Al responder, usa “picked it up” con “it” en medio.',
       hint:'Piensa en el inicio del viaje.',
       advanced:{
-        message:'Our record lists San Antonio as the point of origin and Laredo as the destination. Is that right?',
-        task:'Politely correct both entries.',
+        message:'Our records show San Antonio as the origin and Laredo as the destination. Correct?',
+        task:'Corrige los dos datos con cortesía.',
         options:['I believe they’re reversed. I loaded in Laredo for delivery in San Antonio.','That’s correct. I loaded in San Antonio for delivery in Laredo.','Only the destination is wrong. Both entries should say San Antonio.'],
         why:'“They’re reversed” señala que los datos están intercambiados. “Loaded in” identifica el origen y “for delivery in” el destino.',
-        hint:'The two cities are correct, but check their roles.'
+        hint:'Las ciudades son correctas. Revisa dónde cargaste y dónde entregas.'
       }
     }
   },
@@ -243,11 +243,11 @@ const careerCities=[
       why:'“When I arrive” significa al llegar. “Before I arrive” significa antes de llegar. Para expresar futuro con “when”, aquí usamos “I arrive” en presente.',
       hint:'Separa el momento del correo del momento de la llamada.',
       advanced:{
-        message:'The west gate no longer needs a call on arrival, provided your paperwork has been acknowledged. You sent it but have had no reply.',
-        task:'Explain what you still need to do and why.',
+        message:'Skip the west gate call on arrival provided they’ve acknowledged your paperwork. No reply yet.',
+        task:'Ya enviaste los documentos. Explica si debes llamar y por qué.',
         options:['I’ll call on arrival unless they confirm receipt first.','I can skip the call because the paperwork was sent.','I’ll call only if they acknowledge the email before I arrive.'],
         why:'“Provided” significa “siempre y cuando”. “Acknowledged” exige confirmación de recepción. Haber enviado el correo no prueba que lo hayan confirmado.',
-        hint:'Distinguish sending an email from receiving an acknowledgment.'
+        hint:'Distingue entre enviar el correo y recibir confirmación.'
       }
     },
     dock:{
@@ -257,11 +257,11 @@ const careerCities=[
       why:'“I didn’t catch that” significa “no alcancé a escuchar”. “Eleven” y “one one” expresan el mismo número de dos formas distintas.',
       hint:'Las dos formas de decir el número deben coincidir.',
       advanced:{
-        message:'We’re expecting wire spools at Dock 11. Is that what you’ve brought?',
-        task:'Name the actual cargo and ask the clerk to verify the assignment.',
+        message:'We expect wire spools at Dock 11. Is that your load?',
+        task:'Di qué traes y pide que verifiquen el andén.',
         options:['I have wiring harnesses. Could you double-check the dock for me?','I have wire spools. Could you confirm Dock 11?','I have wiring harnesses, so I’ve reassigned myself to Dock 7.'],
         why:'“Wiring harnesses” son arneses eléctricos. “Wire spools” son carretes de alambre. “Double-check” pide verificar el dato antes de dar por hecho un cambio.',
-        hint:'Name the right material, then ask for verification.'
+        hint:'Revisa el tipo de material antes de confirmar el andén.'
       }
     }
   },
@@ -276,11 +276,11 @@ const careerCities=[
       why:'La palabra “Kansas” aparece en el nombre de la ciudad, pero la bodega de esta entrega está en Missouri (MO). “Returns” significa devoluciones.',
       hint:'Fíjate en “on the … side”, que indica de qué lado está la entrega.',
       advanced:{
-        message:'Although the billing address is in Kansas, the ship-to address for the canned goods is in Missouri. Returns alone go to Kansas.',
-        task:'Distinguish where the invoice goes from where the freight goes.',
+        message:'Although the billing address is in Kansas, the ship-to address is in Missouri. Returns go to Kansas.',
+        task:'Indica adónde van la factura y la carga de enlatados.',
         options:['The invoice goes to Kansas and the shipment goes to Missouri.','The freight goes to Kansas and the invoice goes to Missouri.','The freight and invoice both go to the returns address.'],
         why:'“Billing address” es la dirección de facturación. “Ship-to address” indica adónde va la carga. “Although” introduce un contraste entre ambos datos.',
-        hint:'Match “invoice” to the billing information.'
+        hint:'Relaciona “invoice” con los datos de facturación.'
       }
     },
     dock:{
@@ -290,11 +290,11 @@ const careerCities=[
       why:'“Still on the trailer” pregunta por las que quedan en la caja del tráiler. “Are left” expresa lo que resta después de descargar 18 de 24.',
       hint:'Distingue las cajas que ya bajaron de las que quedan.',
       advanced:{
-        message:'All 24 cases are off the trailer. Receiving has scanned 18 so far. Should I mark the other six as missing?',
-        task:'Clarify what remains unverified without reporting a shortage.',
+        message:'All 24 cases are off the trailer. Only 18 scanned so far. Are six missing?',
+        task:'Aclara qué falta por verificar sin reportar un faltante.',
         options:['All 24 are unloaded. Six still need to be scanned.','Six are missing because they haven’t been scanned.','We scanned all 24, but six are still on the trailer.'],
         why:'“Off the trailer” describe la descarga física. “Scanned so far” solo indica el avance del registro. Faltar por escanear no equivale a faltar mercancía.',
-        hint:'Separate physical movement from electronic records.'
+        hint:'Separa la descarga física del registro en el sistema.'
       }
     }
   },
@@ -309,11 +309,11 @@ const careerCities=[
       why:'Una “delivery window” es un intervalo. “From” marca el inicio y “to” el final. Las 2:15 quedan entre la 1 y las 3 de la tarde.',
       hint:'Descarta la hora anterior al inicio y la posterior al cierre.',
       advanced:{
-        message:'Dispatch lists 3 p.m. Central. The Denver receiver is one hour behind and wants all updates in local time. Call half an hour before the appointment.',
-        task:'Confirm both times in the receiver’s local time.',
+        message:'Appointment: 3 p.m. Central. Denver is one hour behind. Call half an hour before your appointment.',
+        task:'Confirma la hora de la llamada y la cita en horario de Denver.',
         options:['I’ll call at 1:30 p.m. for a 2 p.m. appointment.','I’ll call at 2:30 p.m. for a 3 p.m. appointment.','I’ll call at 3:30 p.m. for a 4 p.m. appointment.'],
         why:'“One hour behind” resta una hora a la referencia del despacho. Después, “half an hour before” adelanta la llamada otros 30 minutos.',
-        hint:'Convert the appointment to local time before calculating the call.'
+        hint:'Convierte primero la cita a la hora local.'
       }
     },
     dock:{
@@ -323,11 +323,11 @@ const careerCities=[
       why:'“How long” pregunta por la duración de la espera. “Where” pide ubicación y “how many” pide cantidad. “Could you tell me…?” suaviza la pregunta.',
       hint:'Busca una expresión para preguntar por duración.',
       advanced:{
-        message:'The crew said they might be able to unload you in an hour, though nothing is confirmed. What should I tell dispatch?',
-        task:'Report their estimate without turning it into a promise.',
+        message:'The crew might unload you in an hour. Nothing’s confirmed. What should I tell dispatch?',
+        task:'Comunica el tiempo estimado sin prometerlo.',
         options:['They may be able to unload me in about an hour. It’s tentative.','They’ve guaranteed that unloading will be complete within the hour.','They confirmed they won’t unload me until tomorrow.'],
         why:'“Might” y “may” expresan posibilidad. “Tentative” recalca que el dato es provisional. “Guaranteed” convertiría una estimación en un compromiso.',
-        hint:'Preserve the degree of certainty in the original message.'
+        hint:'¿Qué tan seguro está el personal de esa hora?'
       }
     }
   },
@@ -342,11 +342,11 @@ const careerCities=[
       why:'“Lot” significa estacionamiento o patio. “Until” señala qué termina la espera. “Then” introduce el paso que sigue al mensaje.',
       hint:'La caseta y el área de espera tienen funciones distintas.',
       advanced:{
-        message:'The text clearing you to leave Lot C was sent in error. Disregard it and wait for a separate release from Gate 6.',
-        task:'Confirm how the correction affects your next step.',
+        message:'Lot C release text sent in error. Disregard it. Wait for a separate release from Gate 6.',
+        task:'Confirma qué harás después de la corrección.',
         options:['I’ll stay in Lot C until Gate 6 sends a new release.','I’ll use the original release since the text arrived first.','I’ll report to Dock 18 while I wait for another release.'],
         why:'“Disregard it” pide ignorar el mensaje anterior. Aquí “release” es una autorización y “separate” exige otra distinta.',
-        hint:'Check whether the initial authorization is still valid.'
+        hint:'Revisa si la primera autorización sigue vigente.'
       }
     },
     dock:{
@@ -356,11 +356,11 @@ const careerCities=[
       why:'“What kind of” pregunta por el tipo de artículo. “Desks” son escritorios, “chairs” son sillas y “shelves” son repisas. “Picking up” cambiaría el sentido del viaje.',
       hint:'Revisa ambos artículos y el verbo de la operación.',
       advanced:{
-        message:'The desk cartons look intact, but two chair cartons have dents. Have you checked the chairs themselves?',
-        task:'You have only seen the packaging. Report the visible issue and its limits.',
+        message:'Desk cartons look intact. Two chair cartons have dents. Have you checked the chairs themselves?',
+        task:'Solo viste el empaque. Reporta qué observaste y qué falta revisar.',
         options:['Two chair cartons are dented. I haven’t inspected the chairs yet.','Two chairs are damaged, but their cartons look fine.','I’ve checked every chair and found no damage.'],
         why:'“Cartons” se refiere a las cajas. “The chairs themselves” se refiere al contenido. “Haven’t inspected… yet” aclara qué falta por verificar.',
-        hint:'Limit your claim to what you have actually seen.'
+        hint:'Distingue el estado de las cajas del estado de su contenido.'
       }
     }
   },
@@ -375,11 +375,11 @@ const careerCities=[
       why:'“First” señala el primer paso y “last” el último. “Then” conecta los dos. Cada instrumento debe conservar su andén.',
       hint:'Comprueba tanto la secuencia como el número asociado a cada instrumento.',
       advanced:{
-        message:'The drum delivery at Dock 22 has been pushed back to Friday. Today’s guitar delivery at Dock 20 is still on. Confirm both legs.',
-        task:'Give dispatch the revised schedule for this split delivery.',
+        message:'Drums (Dock 22) pushed back to Friday. Guitars (Dock 20) still on today. Confirm both legs.',
+        task:'Confirma al despacho cuándo y dónde harás cada entrega.',
         options:['Guitars at Dock 20 today, drums at Dock 22 on Friday.','Drums at Dock 22 today, guitars at Dock 20 on Friday.','Both deliveries have been postponed until Friday.'],
         why:'“Pushed back” significa aplazado. “Still on” mantiene en pie la otra entrega. “Both legs” pide confirmar ambos tramos.',
-        hint:'Identify the one delivery affected by the postponement.'
+        hint:'Identifica cuál de las dos entregas cambió de fecha.'
       }
     },
     dock:{
@@ -389,11 +389,11 @@ const careerCities=[
       why:'“Signed for” significa firmar de recibido. “A quarter past four” son las 4:15. “A quarter to four” son las 3:45 y “half past four” son las 4:30.',
       hint:'“Past” cuenta minutos después de la hora y “to” los que faltan.',
       advanced:{
-        message:'J. Lee signed for the guitars at 4:15 p.m. The drums are scheduled for Friday. Can we close out the entire order?',
-        task:'Give a precise status update without claiming both deliveries are complete.',
+        message:'J. Lee signed for guitars at 4:15 p.m. Drums due Friday. Can we close the entire order?',
+        task:'Aclara qué parte del pedido ya se entregó.',
         options:['Only the guitars have been signed for. The drums are still pending.','The whole order was signed for at 4:15, including the drums.','Neither shipment has been received. Both are due on Friday.'],
         why:'“Have been signed for” confirma la recepción. “Still pending” identifica lo pendiente. “Entire order” abarcaría ambas entregas y aún falta una.',
-        hint:'Separate proof of delivery from a future appointment.'
+        hint:'Distingue la firma de recibido de una cita futura.'
       }
     }
   }

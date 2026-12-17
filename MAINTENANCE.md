@@ -50,12 +50,13 @@ Las ilustraciones son interpretaciones originales para practicar vocabulario. Se
 
 ## Avanzado y práctica de vocabulario
 
-- En ruta con el oficial abre para Avanzado un recorrido ilustrativo de Laredo a Chicago. Ocho etapas de seis situaciones se barajan por etapa. El reto mixto pide reconstruir 24 expresiones y el experto pide 48. Los errores se repiten en la misma etapa sin borrar los aciertos previos.
-- Inglés para la vida diaria tiene 16 temas, cada uno con tres niveles de seis expresiones, práctica contextual, escritura y conversación de autoevaluación. Un segundo acierto independiente consolida la expresión. Las respuestas abiertas se descartan al salir.
+- En ruta con el oficial recorre Laredo–Chicago con 12 preguntas de ocho temas. Cuatro vueltas cubren el banco completo de cada recorrido. Normal ofrece mensajes breves y pistas en español. Más reto permite cambiar de nivel sin perder la pregunta. La escritura y el repaso son opcionales. Cada respuesta mueve el camión una vez.
+- Inglés para la vida diaria tiene 16 temas, cada uno con tres niveles de seis expresiones, práctica contextual, escritura y conversación de autoevaluación. Un segundo acierto independiente consolida la expresión. Las respuestas abiertas se descartan al salir. Los retos combinados tienen 12 preguntas y el repaso se inicia por separado.
+- En los viajes de Modo carrera de Avanzado, las consignas de despacho y recibo tienen pistas en español. Cada parada se cuenta una sola vez y los errores se pueden practicar después de la entrega. Se conserva el cálculo de XP y monedas por primer intento.
 - La lectura en voz alta de los casos y expresiones usa la voz de inglés del navegador cuando está disponible. Los diálogos se pueden leer sin audio.
-- El mapa anterior usa una escala de seis preguntas que no se mezcla con los resultados de 48 casos. El progreso nuevo se guarda con el perfil o, para invitados, en el navegador compartido de Avanzado.
+- Cada pestaña guarda su vuelta, la cola de próximas preguntas y el récord de 12 para el perfil local o, para invitados, en el navegador compartido de Avanzado. Se conserva el historial anterior de 48 y se priorizan sus casos pendientes por tema en el primer ciclo. Las distintas escalas se mantienen separadas.
 - Usar `node tests/advanced.test.mjs` para comprobar avance del camión, correcciones, reanudación y resultados. El juego Une las parejas ahora muestra las dos columnas y permite comenzar con cualquiera de los dos idiomas.
 
 ### Repaso de las sesiones 1 a 44
 
-La pestaña Mis 44 sesiones usa un segundo conjunto de 48 casos originales escritos a partir del temario. Los casos 1–22 corresponden a las sesiones históricas del Grupo 1, 23–44 a las de Avanzado y 45–48 integran temas. El selector permite practicar cualquiera de ellos sin modificar los resultados de los recorridos. Inglés en ruta conserva sus 48 casos de operación y su propio progreso. Al añadir clases, mantener estables las posiciones de los dos conjuntos.
+La pestaña Mis 44 sesiones usa un segundo conjunto de 48 casos originales escritos a partir del temario. Los casos 1–22 corresponden a las sesiones históricas del Grupo 1, 23–44 a las de Avanzado y 45–48 integran temas. El selector permite practicar cualquiera de ellos sin modificar los resultados de los recorridos. Inglés en ruta conserva sus 48 casos de operación y su propio progreso. Al añadir clases, mantener estables las posiciones de los cuatro bancos (normal y reto por recorrido).
