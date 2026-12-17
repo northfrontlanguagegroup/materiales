@@ -601,8 +601,9 @@ async function catalog(g){
     const id=getId(r.u),book=window.LIBROS[id]||null;
     const parts=(r.partes||[{u:r.u,etiqueta:'Clase completa'}]).map(p=>({id:getId(p.u),name:p.etiqueta}));
     const bank=window.EXAMENES[id]||[];
-    const guide=g.id==='g4'&&r.f.startsWith('11 dic 2026')&&r.t.includes('How Much')?guide29:null;
-    const quiz=(await Promise.all(bank.filter(validRow).map(async row=>{
+    const special68=g.id==='g3'&&r.n===68&&await hashData(id)==='oGxee8DnKl74sME2edrZgv9jWZmDrvp801CFVP3TJtY=';
+    const guide=special68?guide68:g.id==='g4'&&r.f.startsWith('11 dic 2026')&&r.t.includes('How Much')?guide29:null;
+    const quiz=special68?exam68:(await Promise.all(bank.filter(validRow).map(async row=>{
       const fp=await hashData(row),edit=revisions[fp];
       if(edit?.hold)return null;
       return {q:edit?.question||row[0],opts:row.slice(1),key:(edit?.answer||1)-1,
@@ -675,7 +676,7 @@ function record(){
 }
 // Audio is served from this site. play() runs in the actual click handler,
 // so an in-app Android browser needs no speech engine or autoplay permission.
-const voiceIDs={
+const voiceIDs={"What is the weight of your load?":"118","How far is the nearest Love's?":"119","The nearest Love's is ten miles away.":"120","Turn off your headlights.":"121","Step down, please.":"122","Where are you headed?":"123","Where are you?":"124","I need you to do a brake test.":"125","Your mudflap is missing.":"126","I am out of hours.":"127","My boss told me.":"128","Why were you speeding?":"129","Your brakes are out of adjustment.":"130","Thank you, sir. I'll get it fixed right away.":"131","I did nothing wrong.":"132","I have been married for eleven years.":"133","Can I see your spare tire?":"134","Show me your seat belt.":"135","Check your tail lights.":"136","You are missing the bill of lading.":"137","How long have you been a B1 driver?":"138","I don't know.":"139","I know.":"140","Do you have a spare tire?":"141","I have been driving since six this morning.":"142","What color is your trailer?":"143","My trailer is white.":"144","Stop sign.":"145","No entry.":"146","Speed limit.":"147","Right turn.":"148","No passing.":"149","Deer crossing.":"150","Rock slide.":"151","Intersection.":"152","Turn right.":"153","The strongest.":"154","Air pressure.":"155","Windshield.":"156","I am out of diesel.":"157",
   "How heavy is your load?": "000",
   "The weight of the load is 78,000 pounds.": "001",
   "How long is your trailer?": "002",
@@ -2254,6 +2255,7 @@ function iframe(id,title,book=false){
   return `<iframe class="viewer ${book?'book':''}" title="${esc(title)}" referrerpolicy="no-referrer" allow="fullscreen; picture-in-picture" allowfullscreen src="${drive(id,'preview')}"></iframe>`;
 }
 function guided(){
+  if(current.guide===guide68)return reader68();
   const guide=current.guide,l=guide.sections[lesson],total=guide.sections.length;
   const pocket='./portal/how-much.pdf';
   return `<article class="panel stack">
@@ -2267,10 +2269,518 @@ function guided(){
    ${pocket?'<a download="NorthFront-G4-Sesion-29.pdf" class="btn outline" href="'+pocket+'">'+icon('down')+'Guía de bolsillo · PDF</a>':''}
   </article>`;
 }
+// Hand-drawn DOT training diagrams. No external assets or shared SVG IDs.
+function art68(id){
+  const ink='#102940',tire='#0c1c2c',sky='#c4e4dc',teal='#08766e',mint='#78d0b8',
+    gold='#ffbe43',red='#d63d30',orange='#ff6940',steel='#8ba8b7',ice='#e1eeee',white='#fff',black='#101820';
+  const repeat=(n,fn)=>Array.from({length:n},(_,i)=>fn(i)).join('');
+  const p=(fill,d)=>`<path fill="${fill}" d="${d}"/>`;
+  const l=(s,w,d)=>`<path stroke="${s}" stroke-width="${w}" d="${d}" fill="none"/>`;
+  const r=(f,x,y,w,h,a=0)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${a}" fill="${f}"/>`;
+  const c=(f,x,y,t)=>`<circle cx="${x}" cy="${y}" r="${t}" fill="${f}"/>`;
+  const g=(t,v)=>`<g transform="${t}">${v}</g>`;
+  const at=(x,y,k,v)=>g(`translate(${x} ${y}) scale(${k})`,v);
+  const value=(str,x,y,h,w,f)=>`<text text-anchor="middle" x="${x}" y="${y}" font-family="Arial, sans-serif" font-size="${h}" font-weight="700" fill="${f}" lengthAdjust="spacingAndGlyphs" textLength="${w}">${str}</text>`;
+  // The sign lettering is outlined so the printed and on-screen forms stay identical.
+  const letters={
+    S:'M15 5 11 7Q10 3 6 4Q3 6 7 8C12 9 16 10 15 15C14 22 2 23 0 15L4 13Q6 18 10 16Q13 14 8 12Q-1 10 1 4Q3 -1 9 0Q13 0 15 5Z',
+    T:'M0 0H14V4H9V20H5V4H0Z', O:'M0 7Q0 0 7 0Q14 0 14 7V13Q14 20 7 20Q0 20 0 13ZM4 7V13Q4 16 7 16T10 13V7Q10 4 7 4T4 7Z',
+    P:'M0 0H8C16 0 16 13 8 13H4V20H0ZM4 4V9H8C11 9 11 4 8 4Z',E:'M1 0H14V4H5V8H12V12H5V16H14V20H1Z',
+    D:'M0 0H7Q14 0 14 8V12Q14 20 7 20H0ZM4 4V16H7Q10 16 10 12V8Q10 4 7 4Z',
+    L:'M1 0H5V16H14V20H1Z',I:'M0 0H4V20H0Z',M:'M0 20V0H4L8 11L12 0H16V20H12V10L9 17H7L4 10V20Z',
+    5:'M2 0H14V3.5H5L4.6 7C10 4 16 8 15 14Q14 20 7.5 20Q1.5 20 0 15L4 14C5 18 11 17 11 13C11 9 6 8 4 11L0.5 10Z'
+  };
+  function word(str,y,w,h){
+    let x=0,out='';
+    for(const i of str){out+=`<path fill-rule="evenodd" d="${letters[i]}" transform="translate(${x})"/>`;x+=i==='I'?8:i==='M'?20:18}
+    return g(`translate(${300-w/2} ${y}) scale(${w/(x-4)} ${h/20})`,out);
+  }
+  function clouds(){
+    return r(sky,0,0,600,300)+p('#e6eed8','M0 70Q165 90 329 62T600 67V260H0Z')+
+     p('#fff0cb','M0 113Q110 97 210 114T600 103V260H0Z')+
+     p('#fff9e5','M21 36H148Q144 29 124 30C113 10 88 9 79 24Q60 18 54 29Q33 28 21 36ZM318 69H447Q440 59 411 61Q402 47 384 56Q370 31 347 58Q331 58 318 69Z');
+  }
+  function desert(){
+    return p('#e9b581','M0 151L72 126 88 101 126 99 138 116 160 120 189 139 248 131 290 143 342 135 378 107 424 103 450 132 492 142 518 122 564 118 581 101 600 101V222H0Z')+
+     p('#cf8763','M0 152L92 133 108 111 126 99 138 116 160 120 155 147 212 160 331 142 395 136 410 124 424 103 451 133 544 142 563 118 580 126 600 107V227H0Z')+
+     p('#628483','M0 157L60 148 129 168 212 149 278 161 390 154 445 169 538 148 600 155V222H0Z')+
+     p('#efbb74','M0 172Q67 168 190 182T600 166V248H0Z');
+  }
+  const cactus=(x,y,k)=>at(x,y,k,`<path d="M0 0V-66M0-26H-10Q-16-26-16-34V-45M0-38H13Q19-38 19-46V-54" stroke="#306160" stroke-linecap="round" stroke-width="8" fill="none"/>`);
+  const wheel=(x,y,k=1)=>at(x,y,k,c(tire,0,0,17)+c('#273e51',0,0,13)+c(ice,0,0,10.5)+c(steel,0,0,8.5)+c(ink,0,0,4.5)+c(ice,0,0,3)+repeat(8,i=>g('rotate('+45*i+')',c(ink,7,0,1.12))));
+  function truck(info){
+    const box=r('#95adbc',24,96,392,93,2)+r('#fbfffa',27,99,386,84)+r('#e6efee',27,167,386,14)+
+      repeat(23,i=>r('#dae8e8',40+i*16,103,1.5,75))+r('#f6ffff',24,97,392,3)+r('#91aeb9',25,100,391,1)+
+      r(ice,25,183,390,4)+repeat(20,i=>r('#ce3f32',25+i*20,183,9,3))+
+      [26,216,408].map(x=>r(gold,x,101,6,3,1)).join('')+r(red,24,174,4,7)+
+      (info?r(ink,118,114,203,52,9)+r(mint,130,128,25,24,2)+p('#266e6a','M130 128L142 122L155 128L143 135Z')+
+        p('#54b6a4','M130 128L143 135V157L130 151Z')+p('#a4ebd3','M143 135L155 128V151L143 157Z')+
+        value('78,000 lb',235,151,32,139,white):p(teal,'M144 162L167 121H191L168 162ZM176 162L199 121H224L201 162Z')+p(gold,'M210 162L233 121H246L223 162Z'));
+    const cab=p(red,'M421 195V117Q421 108 430 108H463Q474 108 483 118L501 130L517 162L560 167Q568 169 568 179V211H422Z')+
+      p(orange,'M424 115Q425 111 430 111H463L499 131L506 145H448L434 151H424Z')+
+      p('#941e2d','M421 187L449 187V178H508L522 197H450V207H422Z')+
+      p(ice,'M424 179H449L454 172H512L515 175H455L450 182H424ZM500 129L515 161H519L502 129Z')+
+      p(ink,'M462 135H495L505 162H462Z')+p('#2c5770','M465 138H491L498 156H465Z')+
+      p('#5286a0','M469 138H484L474 156H465V149Z')+r(tire,431,125,18,12,3)+r('#345565',433,127,14,8,2)+
+      r(ice,451,122,55,5,1)+[458,470,482,494].map(x=>r(gold,x,122,6,3,1)).join('')+
+      r(ink,420,98,8,73,1)+r(ice,421,98,4,67)+r(steel,419,145,10,30,2)+r(white,421,146,3,27)+
+      r(ink,458,131,2,61)+r(ink,464,165,10,3,1)+r(ink,496,150,3,44)+r(steel,491,144,10,14,2)+
+      p(orange,'M514 165L562 169V182L516 179Z')+r(steel,561,167,10,39,2)+r(ink,564,172,5,29)+
+      r(ice,558,202,17,13,1)+r(white,559,202,15,4)+r(gold,555,187,9,9,2)+
+      r(steel,416,193,60,23,7)+r(ice,418,196,56,9,3)+l('#4a6a7c',3,'M428 193V216M465 193V216')+
+      r(ice,479,192,27,24,2)+l(steel,4,'M480 198H505M480 208H505')+
+      p(ink,'M511 212Q512 189 534 189T557 212Z')+l(orange,5,'M511 209Q514 187 534 187T558 209');
+    return p(ink,'M25 189H412V195H557V211H317V201H54V204H26ZM25 191V213H34V191M248 190V209H258V190M243 207V211H263V207M41 189V221H46V189M306 190V221H312V190')+
+      l(ink,4,'M222 193L251 207L279 192')+box+cab+[66,102,336,373,534].map(x=>wheel(x,211)).join('');
+  }
+  const street=r('#415c70',0,218,600,82)+r('#e5e6d4',0,225,600,3)+r('#273e53',0,253,600,47)+
+    p('#ffcc6c','M0 279H126L112 286H0ZM185 279H372L358 286H171ZM432 279H600V286H418Z');
+  let label,art;
+  switch(id){
+    case 'rig':
+      label='Caja de 53 ft de largo con una carga de 78,000 lb.';
+      art=clouds()+c('#ffd265',510,64,44)+desert()+cactus(587,183,.9)+street+
+        p('#142c42','M9 236L55 227 563 221 587 234 480 242 31 242Z')+truck(true)+
+        l(ink,2.5,'M24 87V49M416 87V49M24 61H416')+p(ink,'M24 61L37 54V68ZM416 61L403 54V68Z')+
+        r(ink,164,35,112,51,9)+r(gold,166,37,108,47,7)+value('53 ft',220,71,31,80,ink);
+      break;
+    case 'truckstop':{
+      label='Camión junto a una estación. Una señal azul con una bomba de combustible marca 10 mi.';
+      const pump=(x,y)=>at(x,y,1,r(ink,-13,0,26,52,3)+r('#f6fbf5',-11,2,22,46,2)+r(ink,-8,6,16,13,1)+r(mint,-6,8,12,6)+r(red,-11,23,22,24)+l(ink,2.5,'M10 34Q20 48 20 36L19 13L12 7'));
+      const fan=(x,y,k)=>at(x,y,k,p('#718d8c','M-3 80L-1 0H1L3 80Z')+repeat(3,i=>g('rotate('+120*i+')',p('#fffef6','M0 0L-6 -12L0 -45L1 -17Z')))+c(ink,0,0,3));
+      const station=r('#547880',399,127,201,82)+r('#fee8c6',417,135,183,74)+
+        repeat(5,i=>r('#244b5e',426+i*37,146,32,39)+p('#3e6c75',`M${426+i*37} 146h30l-19 39h-11Z`))+
+        r('#d1c0a0',328,206,272,12)+r(teal,375,100,14,103)+r(teal,550,100,14,103)+
+        p('#235669','M316 91L532 72L600 87V111L381 127L316 116Z')+
+        p(teal,'M316 91L532 72V100L316 116Z')+p('#064b4e','M532 72L600 87V111L532 100Z')+
+        p(gold,'M316 106L532 89L600 102V107L532 95L316 112Z')+
+        l(ice,3,'M365 116L392 114M458 109L484 107M536 106L564 109')+
+        [366,459,548].map(x=>pump(x,155)).join('')+r('#f9d17a',335,204,255,5);
+      art=clouds()+c('#ffd264',287,69,47)+desert()+fan(212,88,.9)+fan(265,110,.55)+cactus(315,190,.52)+station+street+
+        r('#517384',54,124,8,103)+r('#517384',142,124,8,103)+r(white,22,24,160,132,11)+r('#135399',26,28,152,124,8)+
+        at(86,40,1,r(white,-4,0,36,57,4)+r('#135399',1,6,26,17,2)+r(white,-10,53,48,6,1)+l(white,5,'M30 37C51 36 35 52 47 52C56 52 51 25 51 16L40 5')+r(white,45,13,8,12,2))+
+        value('10 mi',102,140,36,100,white)+p(ink,'M141 247L175 237L460 236L507 246L450 251H174Z')+at(146,104,.605,truck(false));
+      break;
+    }
+
+    case 'bay':{
+      label='Un tractocamión avanza hacia un carril techado. Un oficial con chaleco le indica la entrada.';
+      const booth=r('#18445a',0,81,109,156)+r('#f8f1d9',0,87,103,143)+r(ink,0,99,86,78)+
+        r('#3b657a',0,105,79,66)+p('#628ea2','M0 105H55L13 171H0ZM63 105H73L32 171H22Z')+
+        r(ink,47,100,5,77)+r(teal,0,190,103,16)+r('#96afac',0,211,103,19)+r('#0b3c4a',0,79,114,13)+
+        r('#14263b',0,173,93,8)+r('#e5a043',85,165,13,80,5)+r(white,85,183,13,10);
+      const building=p('#234555','M0 0H600V70L342 96L0 63Z')+
+        p('#467584','M0 56L340 84L600 55V39L340 63L0 33Z')+
+        l('#8aa8a8',3,'M111 58L335 87L162 41M335 87L485 46L564 52')+
+        l('#fff5cd',6,'M71 60L136 66M248 55L314 60M401 70L455 64')+
+        r(teal,0,0,600,41)+r(gold,0,32,600,7)+r('#10303f',0,40,600,6)+
+        r('#183b50',0,0,26,240)+r('#183b50',552,36,48,207)+r('#436b74',552,36,13,207)+
+        r(ink,117,13,63,42,8)+r('#234b51',122,18,53,32,4)+
+        p('#76ebb2','M143 20H154V31H166L149 47L131 31H143Z');
+      const tractor=p('#153147','M250 132L466 153V205L321 230L222 228Z')+
+        p('#f2f1da','M312 81L468 116V184L312 196Z')+p('#b6cfd1','M312 187L468 180V191L312 204Z')+
+        repeat(9,i=>l('#a2b9c1',1.5,`M${368+i*11} ${95+i*2.45}L${368+i*11} ${190-i*.75}`))+
+        l('#e74c39',2,'M366 192L467 185')+
+        [371,391,434,449].map((v,i)=>g(`translate(${v} ${i<2?210:202}) scale(.64 1)`,wheel(0,0,i<2?.86:.68))).join('')+
+        r(ink,173,192,43,58,11)+r(ink,292,187,39,62,10)+at(330,225,1,g('scale(.65 1)',wheel(0,0,1.28)))+
+        p('#a5272a','M178 206V102L204 74H309L365 96V203L342 212L293 212Z')+
+        p(red,'M184 103L204 74H309L357 96V176L300 197L178 174Z')+
+        p(orange,'M186 106L205 75H298L307 107H186ZM304 82L341 98L341 105L315 103Z')+
+        p('#e1eeea','M166 106L188 100H319L327 107H166Z')+
+        p(ink,'M182 109H306L321 162H166Z')+
+        p('#2a536b','M186 114H242V155H172ZM248 114H303L315 155H248Z')+
+        p('#5287a1','M220 114H239L207 155H188ZM279 114H293L261 155H248V151Z')+
+        p(ink,'M318 111L345 116V151L330 157Z')+
+        p(steel,'M328 164L357 156V160L330 168Z')+
+        l(ice,3,'M169 131H153V157M315 131H335V154')+r(steel,146,127,13,28,3)+r(steel,330,127,13,28,3)+
+        r(ink,350,79,8,119)+r(steel,352,79,4,118)+
+        [203,225,247,269,291].map(x=>r(gold,x,101,11,5,2)).join('')+
+        p(orange,'M166 162H321L333 179L315 209H156Z')+
+        p(red,'M165 168L209 170L215 217L158 212ZM317 168L275 171L269 217L321 212Z')+
+        r(ice,199,169,88,57,8)+r(ink,204,173,78,50,5)+repeat(8,i=>r(steel,208+i*9,175,4,46,1))+
+        r(steel,155,196,43,24,5)+r(steel,288,196,43,24,5)+r(white,159,199,33,11,2)+r(white,292,199,33,11,2)+
+        r(gold,158,212,32,6,2)+r(gold,292,212,32,6,2)+
+        r(steel,151,221,180,17,3)+r(white,151,221,180,5,1)+r(ink,219,229,43,10,2);
+      const officer=p(ink,'M448 300L452 234L459 162L497 150L535 168L560 229L539 257L542 300Z')+
+        p('#bb734a','M476 118L482 149L497 161L508 144L507 112Z')+
+        p('#e19a66','M466 103L497 99L504 111V123L493 137H471L466 124L459 122L465 113Z')+
+        p(ink,'M457 106L444 99L465 97Q471 80 495 85Q514 86 514 107L507 120H499V108Z')+
+        p('#2c5062','M473 94Q481 84 497 89L510 100L471 99Z')+
+        p(ink,'M464 109L481 110L478 118H466ZM480 111L497 110V113H480Z')+c('#ffbc71',496,116,4)+
+        p('#d4eb4f','M451 159L479 146L494 165L508 147L535 161L524 208L535 253L499 263L447 248L461 191Z')+
+        p('#356573','M478 145L494 171L508 146L498 191L491 201Z')+
+        l('#fffff2',7,'M465 155L481 203L472 250M522 156L506 203L516 254M453 220L530 228')+
+        p(ink,'M463 152L420 167L415 156L387 170L416 203L461 191Z')+
+        p('#e39a69','M393 177L380 152L378 139L364 131Q362 125 367 126L380 129L371 123Q369 119 374 120L386 126L384 119Q386 115 389 120L394 132L394 146L409 166Z')+
+        p('#376477','M542 172L556 206L547 225L519 216L528 192Z')+
+        p('#092134','M478 208L516 194L533 247L497 257Z')+p(ice,'M484 212L512 202L524 243L500 250Z')+
+        p('#d58d59','M551 217L554 230Q552 249 522 245L508 242L506 228L521 231L531 224L537 209Z')+
+        p(teal,'M456 244L499 251L535 244V258L493 266L450 260Z');
+      art=clouds()+desert()+r('#758e98',0,184,600,116)+
+        p('#495e72','M0 244L159 207L474 190L600 228V300H0Z')+
+        p('#ffe09a','M0 299L179 205L186 205L38 300ZM424 196L435 195L600 262V274Z')+
+        building+booth+p('#20394c','M99 251L212 226L467 202L423 220L294 260 142 257Z')+tractor+officer;
+      break;
+    }
+    case 'flap':{
+      label='Vista posterior del remolque. Del lado izquierdo cuelga una pieza negra y del lado derecho se ve un contorno discontinuo.';
+      const dual=(x)=>at(x,0,1,repeat(2,i=>at(i*54,0,1,r(tire,0,120,51,146,17)+
+        repeat(5,j=>r('#2a4052',6+j*9,125,4,138,2))+l('#334954',2,'M7 241H45M5 212H46M5 183H46'))));
+      const lamps=(x)=>at(x,0,1,r(ink,0,96,111,38,8)+repeat(3,i=>c('#a3232b',20+i*35,115,14)+c('#ff5a36',20+i*35,115,10)+c('#ffad54',17+i*35,112,4)));
+      const door=(x)=>at(x,0,1,r(white,0,-3,222,85)+r('#dce8e8',0,59,222,24)+
+       [30,187].map(a=>r('#6a8c9c',a-3,-2,12,84)+r('#cddedc',a,-2,4,82)+r('#496574',a-10,66,26,12,2)).join('')+
+       p('#abc2c8','M7 4H21V23H7ZM201 4H215V23H201Z'));
+      art=clouds()+desert()+r('#627d8b',0,209,600,91)+p('#30485d','M0 288L144 222L508 222L600 282V300H0Z')+
+       p(ice,'M0 253L54 211H68L0 273ZM600 253L546 211H532L600 273Z')+
+       p(ink,'M91 271L127 230H488L532 271L467 282H126Z')+r('#30495b',104,137,392,34)+
+       r(ink,119,185,360,22)+c(ink,300,194,32)+c('#203e50',300,194,21)+dual(111)+dual(384)+
+       r('#586f7a',67,0,466,139)+door(74)+door(304)+
+       r('#869eaa',62,83,476,58,3)+r('#587785',62,134,476,9)+r(ice,63,82,474,11)+
+       repeat(10,i=>r('#d32c2c',63+i*48,82,31,11))+lamps(106)+lamps(383)+
+       r(ink,260,104,80,28,4)+r('#eef1e1',265,108,70,20,2)+
+       r(ink,105,145,118,110,2)+r('#304858',111,153,106,96,3)+r('#1c3343',111,233,106,19)+
+       repeat(7,i=>r('#273e4c',119+i*14,167,6,60,2))+
+       [105,378].map(x=>r('#1e3547',x,140,117,14,1)+repeat(4,i=>c(steel,x+13+i*30,147,3.7))).join('')+
+       '<rect x="381" y="157" width="111" height="95" rx="5" fill="#ffbd42" fill-opacity=".16" stroke="#ffcd53" stroke-width="5" stroke-dasharray="10 6"/>'+
+       r(steel,231,143,17,102)+r(steel,352,143,17,102)+r(steel,64,226,472,20,2)+r(white,65,226,470,5)+
+       r(ice,65,231,470,10)+repeat(10,i=>r('#d33634',65+i*48,231,29,10));
+      break;
+    }
+    case 'rocks':
+      label='Rombo amarillo con un acantilado y varias rocas que se desprenden del lado derecho.';
+      art=g('rotate(45 300 150)',r('#ffc817',198,48,204,204,10)+r(black,206,56,188,188,6)+r('#ffc817',212,62,176,176,4))+
+       p('#111','M234 183L284 183L306 170L320 153L330 127L323 113L338 82L395 139L393 165L359 199H250Z'+
+         'M305 84L317 91L309 107L290 102L289 90ZM283 116L294 121L290 133L276 134L271 124ZM261 140L277 151L271 168L249 165L247 150ZM302 146L312 153L303 164L293 159L294 148ZM226 171L236 170L240 179H222Z');
+      break;
+    case 'stop':
+      label='Señal octagonal de color rojo con las letras STOP.';
+      art=p('#c01728','M242 10H358L440 92V208L358 290H242L160 208V92Z')+
+       l(white,7,'M246 20H354L430 96V204L354 280H246L170 204V96Z')+
+       '<g fill="white">'+word('STOP',104,227,92)+'</g>';
+      break;
+    case 'speed':
+      label='Rectángulo blanco de borde negro con las letras SPEED LIMIT y el número 55.';
+      art=r('#a7b1b2',185,7,230,286,15)+r(white,186,8,228,284,14)+r(black,192,14,216,272,11)+r(white,199,21,202,258,6)+
+       '<g fill="#111">'+word('SPEED',36,175,42)+word('LIMIT',89,143,42)+word('55',148,164,112)+'</g>';
+      break;
+    default:return '';
+  }
+  return `<svg aria-label="${label}" role="img" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" class="art68">${art}</svg>`;
+}
+
+// Illustrations shared by the interactive lesson and the print edition.
+// Geometry is local to each SVG so multiple illustrations can share a page.
+function cabArt68(id) {
+  const ink='#0c2035', blue='#1a405c', trim='#628399', pale='#b6ced7',
+    sky='#d6eeea', cream='#ffedbb', paper='#fffdf4', gold='#ffbd44', amber='#e18b32',
+    teal='#10847e', mint='#7ddac6', red='#c42d38', dark='#071524';
+  const rect=(x,y,w,h,r,f)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}"/>`;
+  const path=(f,d)=>`<path fill="${f}" d="${d}"/>`;
+  const line=(f,w,d)=>`<path fill="none" stroke="${f}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" d="${d}"/>`;
+  const disk=(x,y,r,f)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${f}"/>`;
+  const oval=(x,y,a,b,f)=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill="${f}"/>`;
+  const group=(t,s)=>`<g transform="${t}">${s}</g>`;
+  const at=(x,y,s)=>group(`translate(${x} ${y})`,s);
+  const repeat=(n,draw)=>Array.from({length:n},(_,i)=>draw(i)).join('');
+  const pair=(x,s)=>s+group(`translate(${2*x} 0) scale(-1 1)`,s);
+  const text=(x,y,size,f,s)=>`<text x="${x}" y="${y}" text-anchor="middle" font-family="NF,Arial,sans-serif" font-size="${size}" font-weight="700" fill="${f}">${s}</text>`;
+  const marker=(x,y,n)=>disk(x,y,22,ink)+disk(x,y,18,paper)+text(x,y+9,25,ink,n);
+  let label, art;
+  switch(id){
+    case 'lights': {
+      label='Dos vistas al anochecer. El número uno señala los faros delanteros y el dos las luces traseras de la caja.';
+      const cab=pair(150,
+        rect(60,91,10,107,4,trim)+rect(61,86,6,34,2,pale)+
+        line(ink,6,'M88 99H45V129L81 137')+rect(40,92,16,42,5,ink)+rect(40,94,11,35,4,pale)+
+        rect(64,167,36,70,8,dark)+rect(66,222,32,4,2,blue)+
+        rect(79,54,72,128,12,teal)+path(mint,'M80 71Q81 55 92 55H151V62H90Z')
+      )+path(teal,'M95 60L100 40Q102 36 108 36H192Q198 36 200 40L205 60Z')+
+        rect(84,73,132,61,8,ink)+rect(89,78,122,49,4,blue)+
+        path('#315974','M94 78H127L96 127H89V88ZM148 78H157L125 127H116ZM189 78H211V90L187 127H158Z')+
+        rect(148,77,4,51,0,ink)+line(ink,3,'M97 119L131 114M163 119L197 114')+
+        rect(72,60,156,16,4,sky)+repeat(5,i=>rect(89+i*28,64,10,7,2,amber))+
+        path('#086469','M96 131H204L220 179H80Z')+path(teal,'M106 130H194L204 166H96Z')+
+        pair(150,
+          path(mint,'M59 211V181Q59 160 79 160H111V211Z')+rect(60,166,50,45,7,teal)+
+          rect(60,186,9,10,3,gold)+rect(70,176,34,28,5,ink)
+        )+
+        rect(103,139,94,76,10,pale)+rect(108,144,84,64,5,dark)+
+        repeat(11,i=>rect(112+7*i,147,3,58,1,trim))+rect(140,149,20,8,2,pale)+
+        rect(52,207,196,18,4,trim)+rect(52,207,196,8,3,sky)+rect(131,209,38,14,2,cream)+
+        pair(150,
+          path('#ffce5d29','M75 187H101L139 300H0V278Z')+
+          path('#ffcc6227','M77 190H97L103 300H25Z')+
+          disk(87,190,33,'#ffd05327')+disk(87,190,21,'#ffd05355')+
+          rect(72,181,29,17,4,gold)+rect(75,184,23,10,3,'#fffdea')+
+          line('#fffbd2aa',1.5,'M58 190H116')
+        );
+      const trailer=pair(450,
+        rect(364,164,41,74,7,dark)+rect(371,171,4,64,1,ink)+rect(391,171,4,64,1,ink)+
+        rect(390,186,9,40,3,trim)+
+        rect(349,31,102,162,3,pale)+rect(355,37,94,138,1,sky)+rect(359,42,87,129,2,paper)+
+        line(pale,2,'M369 46V169M438 46V169')+
+        rect(353,40,10,128,2,trim)+
+        repeat(3,i=>rect(351,55+i*48,26,9,2,pale)+rect(351,55+i*48,7,9,1,blue))+
+        rect(415,37,6,138,2,trim)+rect(416,39,2,133,1,pale)+
+        rect(409,43,17,8,1,blue)+rect(409,159,17,8,1,blue)+
+        line(blue,5,'M418 127V143H395')+rect(392,139,13,8,2,trim)+
+        rect(354,32,9,5,2,red)+
+        path('#7495ae1c','M366 42H418L366 128Z')+
+        rect(354,177,97,7,1,paper)+repeat(3,i=>rect(354+i*32,177,16,7,0,red))
+      )+
+        rect(446,37,8,138,1,blue)+rect(344,184,212,24,3,blue)+
+        rect(354,218,192,10,1,pale)+repeat(6,i=>rect(354+i*34,219,21,8,0,red))+
+        rect(431,188,38,15,2,cream)+repeat(3,i=>rect(434+i*12,31,8,5,2,red))+
+        pair(450,
+          path('#ff54512b','M355 198H391L410 300H321Z')+
+          repeat(2,i=>disk(365+i*22,196,21,'#ff544636')+disk(365+i*22,196,10,dark)+disk(365+i*22,196,8,'#ff3840')+disk(365+i*22,196,4,'#ffb588'))
+        );
+      art=rect(0,0,600,300,0,blue)+rect(0,88,600,99,0,'#486f83')+
+        path('#365870','M0 117L21 108L94 130L192 132L259 112L333 150L422 87L519 99L589 79L600 84V200H0Z')+
+        path(ink,'M0 146L73 148L225 126L307 156L387 149L500 166L600 124V300H0Z')+
+        rect(0,201,600,99,0,'#24445a')+oval(150,238,125,12,dark)+oval(450,238,122,12,dark)+
+        pair(300,path(pale,'M13 209H17L0 256V241Z'))+
+        path('#fff5c68c','M298 212H302L304 239H296ZM295 256H305L309 300H291Z')+
+        [[35,54],[543,19],[324,80],[226,22],[66,18],[25,77],[274,39],[577,54],[319,33],[262,90]].map(([x,y])=>disk(x,y,1.5,sky)).join('')+
+        cab+trailer+
+        line(ink,6,'M210 208L180 263H150M498 212L478 263H450')+
+        line(paper,3,'M210 208L180 263H150M498 212L478 263H450')+
+        marker(150,263,1)+marker(450,263,2);
+      break;
+    }
+    case 'belt': {
+      label='Interior de la cabina. Cinturón diagonal y de cintura conectado a una hebilla con botón rojo junto al asiento.';
+      const seat=
+        rect(153,8,162,80,25,ink)+rect(162,12,144,73,24,trim)+rect(172,17,124,54,20,pale)+
+        rect(174,63,8,22,3,blue)+rect(287,63,8,22,3,blue)+
+        path(ink,'M86 259L96 128Q99 79 157 74H307Q355 75 367 119L383 249L395 300H69Z')+
+        path(trim,'M94 245L106 126Q110 85 158 82H309Q349 84 358 125L374 243Z')+
+        path(pale,'M125 227L134 123Q136 89 163 89H301Q328 89 332 119L345 227Z')+
+        path(sky,'M150 208L155 122Q156 91 180 91H286Q309 91 310 117L315 208Z')+
+        line('#a7c2c9',3,'M153 129H310M152 153H311M151 177H313M150 201H314')+
+        line(blue,2,'M127 111L114 218M338 109L354 220')+
+        path(trim,'M101 218Q120 203 156 207H313Q356 206 369 221L390 283H76Z')+
+        path(pale,'M154 215H316Q341 215 359 264H113Q128 215 154 215Z')+
+        path(sky,'M164 217H302L326 258H140Z')+rect(76,262,315,45,15,blue)+rect(82,264,302,17,8,trim);
+      const wheel=group('translate(525 195) rotate(-28)',
+        path(ink,'M-10 16L-17 137H60L7 12Z')+
+        line(blue,15,'M-56 -31L0 4L56 -31M0 4V77')+
+        line(dark,22,'M0 -79A58 79 0 1 1 -1 -79Z')+
+        line(trim,3,'M-64 8Q-62 -90 0 -89Q42 -88 57 -40')+
+        rect(-32,-15,64,44,12,ink)+rect(-21,-4,42,20,8,blue)+rect(-10,4,20,4,2,pale)
+      );
+      const straps='M398 49L140 224L364 252';
+      art=rect(0,0,600,300,0,blue)+rect(10,16,420,245,18,'#365a71')+
+        rect(414,8,212,230,17,ink)+rect(424,17,200,204,15,sky)+
+        disk(545,62,30,gold)+path('#8ccbc2','M424 109L494 74L543 109L600 91V204H424Z')+
+        path('#468f89','M424 140L475 114L568 134L600 125V215H424Z')+
+        path('#fff9','M425 34L445 18H474L424 87ZM425 103L485 18H493L425 119Z')+
+        rect(410,176,209,109,12,trim)+rect(410,187,210,123,14,blue)+rect(437,200,79,12,6,ink)+
+        seat+wheel+
+        rect(376,18,46,68,13,ink)+rect(383,26,32,51,9,trim)+disk(399,36,5,pale)+
+        rect(378,47,42,25,5,dark)+line('#0d2b4444',29,'M399 56L140 231L364 259')+
+        line(dark,26,straps)+line(ink,21,straps)+
+        line('#607989',1.5,'M396 42L120 229L365 260M402 56L164 218L367 244')+
+        group('translate(129 227) rotate(-33)',
+          rect(-24,-14,62,27,3,pale)+rect(17,-9,10,18,2,dark)+
+          rect(-68,-20,56,42,9,dark)+rect(-64,-16,48,32,7,blue)+
+          rect(-49,-13,35,26,5,red)+rect(-46,-12,31,9,4,'#ff6f59'))+
+        rect(352,235,31,35,8,ink)+rect(358,239,16,27,4,trim)+disk(366,253,4,ink);
+      break;
+    }
+    case 'spare': {
+      label='Perfil de la caja. La flecha señala la llanta de repuesto sujeta en posición horizontal, separada del pavimento.';
+      const tire=disk(0,0,69,dark)+disk(0,0,61,ink)+disk(0,0,48,dark)+disk(0,0,41,trim)+
+        disk(0,0,37,pale)+disk(0,0,31,trim)+repeat(8,i=>group('rotate('+45*i+')',disk(0,23,5,ink)))+
+        disk(0,0,14,blue)+disk(0,0,10,pale)+disk(0,0,5,trim);
+      const carrier=
+        line(ink,11,'M66 84V177H276V84')+
+        oval(171,133,100,21,dark)+rect(71,130,200,44,13,ink)+oval(171,167,100,16,ink)+
+        rect(74,126,194,32,12,blue)+oval(171,129,97,13,'#35576b')+
+        oval(171,128,65,8,dark)+oval(171,129,58,6,trim)+
+        repeat(3,i=>line(dark,3,'M75 '+(142+11*i)+' Q171 '+(153+11*i)+' 267 '+(142+11*i)))+
+        repeat(10,i=>line(ink,4,'M'+(85+i*18)+' 133l6 11m-6 20l6 12'))+
+        line(trim,8,'M64 102V184H279V102')+
+        rect(61,180,221,11,2,pale)+rect(61,192,221,5,1,trim)+
+        pair(171,rect(87,86,12,109,1,trim)+rect(88,89,7,104,1,pale)+disk(92,185,3,ink));
+      art=rect(0,0,600,300,0,'#bce1dc')+rect(0,228,600,72,0,'#718b95')+
+        path('#ddaa69','M0 169L30 156L117 211L297 173L409 209L514 180L600 165V228H0Z')+
+        path('#316f72','M0 198L157 221L301 190L412 212L571 204L600 184V228H0Z')+
+        rect(0,233,600,5,0,sky)+rect(0,116,598,10,1,blue)+oval(302,255,276,14,'#23415688')+
+        rect(325,89,243,112,13,ink)+rect(569,99,13,131,1,blue)+
+        at(370,187,tire)+at(515,187,tire)+carrier+
+        rect(0,0,600,72,0,paper)+rect(0,16,600,9,0,teal)+
+        repeat(7,i=>at(18+93*i,0,rect(0,0,5,67,0,pale)+repeat(4,j=>disk(2,6+j*18,1.3,trim))))+
+        rect(0,69,600,31,0,trim)+rect(0,73,600,19,0,pale)+rect(0,79,600,11,0,paper)+
+        repeat(8,i=>rect(i*79,79,43,11,0,red))+rect(296,76,32,17,6,ink)+rect(300,79,24,11,5,gold)+
+        line(ink,18,'M111 254L162 209M135 211L162 209L158 238')+
+        line(gold,10,'M111 254L162 209M135 211L162 209L158 238');
+      break;
+    }
+    case 'docs': {
+      label='Tres documentos de práctica. Una tarjeta CDL, una tarjeta médica y una hoja de embarque BOL.';
+      const cdl=group('translate(35 39) rotate(-6 132 71)',
+        rect(4,7,261,142,12,dark)+rect(0,0,261,142,12,sky)+path('#b5e8dc','M0 97L83 35L142 90L207 47L261 96V129Q261 142 249 142H12Q0 142 0 130Z')+
+        rect(0,0,261,31,12,teal)+rect(0,17,261,14,0,teal)+rect(14,11,56,8,4,mint)+
+        rect(14,42,88,86,9,paper)+disk(58,72,19,trim)+path(trim,'M25 120Q27 94 58 94T91 120Z')+
+        text(172,86,43,ink,'CDL')+rect(124,99,112,5,2,teal)+rect(124,111,74,5,2,teal)+disk(232,15,7,gold));
+      const medical=group('translate(84 142) rotate(4 142 63)',
+        rect(4,8,293,128,13,'#06152499')+rect(0,0,293,128,13,paper)+
+        rect(0,0,293,18,10,mint)+rect(0,10,293,8,0,mint)+
+        disk(57,72,38,teal)+path(paper,'M48 47H66V63H82V81H66V97H48V81H32V63H48Z')+
+        text(186,69,32,ink,'MEDICAL')+text(186,103,32,ink,'CARD'));
+      const bol=group('translate(339 23) rotate(6 106 119)',
+        rect(8,9,216,235,6,dark)+rect(-5,4,216,235,5,pale)+rect(0,0,216,235,5,paper)+
+        rect(0,0,216,12,1,gold)+text(64,63,41,ink,'BOL')+
+        at(119,28,rect(0,0,48,30,2,teal)+path(ink,'M51 30V5H64L77 19V30Z')+path(sky,'M55 10H63L70 18H55Z')+disk(14,31,7,ink)+disk(60,31,7,ink))+
+        rect(17,82,182,3,0,ink)+rect(17,97,110,6,3,trim)+rect(17,112,161,6,3,trim)+
+        rect(17,133,182,35,3,sky)+rect(28,142,93,6,2,teal)+rect(28,154,61,5,2,teal)+
+        repeat(18,i=>rect(24+7*i,183,2+i%4,27,0,ink))+
+        disk(181,196,20,teal)+line(paper,5,'M171 196L178 203L191 189'));
+      art=rect(0,0,600,300,0,ink)+path(blue,'M0 0H600L0 300Z')+
+        path('#1a5161','M0 0H280L0 100Z')+bol+cdl+medical;
+      break;
+    }
+    default:return '';
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${label}" viewBox="0 0 600 300">${art}</svg>`;
+}
+
+
+// Session 68: isolate the edition from the generated recording/catalog file.
+// Only the exact group's original video ID gets these exercises and pages.
+const exam68=[{"q":"¿Qué dato de la ficha le darías al oficial?","opts":["The load weighs 53 pounds.","The trailer is 53 feet long.","The load weighs 78,000 pounds.","The truck is a 2020 model."],"key":2,"note":"Weight pide peso. La carga es load. Lee la cifra junto a lb y exprésala en pounds.","unit":0,"chapter":0,"src":1,"audio":"118","art":"rig"},{"q":"El operador quiere decir «el peso de mi carga». ¿Cómo completa “the weight ___ my load”?","opts":["of","for","at","on"],"key":0,"note":"Of une weight con aquello que estás pesando. Di la frase de corrido, the weight of my load.","unit":0,"chapter":0,"src":2},{"q":"Entre tres operadores, uno es el más fuerte. Completa “He is the ___ driver of the three.”","opts":["stronger","strong","most strongest","strongest"],"key":3,"note":"Entre tres, el más fuerte es the strongest. Al comparar dos, usa stronger than.","unit":0,"chapter":2,"src":5},{"q":"Escucha y responde con la distancia que marca el letrero.","opts":["It’s ten feet long.","It’s ten miles away.","It’s ten hours away.","It’s ten miles long."],"key":1,"note":"How far pide distancia hasta el lugar. Ten miles away lo sitúa a diez millas. Long describiría la longitud.","unit":0,"chapter":1,"src":6,"audio":"119","art":"truckstop"},{"q":"¿Cómo contestas sobre la medida de la caja?","opts":["My trailer is 53 feet away.","My trailer is 53 feet high.","My trailer is 53 feet long.","My trailer is 53 feet wide."],"key":2,"note":"Con trailer, how long pregunta por el largo. La fórmula es sujeto + is + medida + long.","unit":0,"chapter":1,"src":7,"audio":"002","art":"rig"},{"q":"Vas al Love’s más cercano. ¿Cuál completa “The nearest Love’s is ___”?","opts":["fifteen miles away","ten miles away","twenty miles away","twenty-five miles away"],"key":1,"note":"Nearest pide la menor de las distancias. Entre 25, 10, 15 y 20 millas, la más corta es 10.","unit":0,"chapter":2,"src":null,"facts":[["Norte","25 mi"],["Sur","10 mi"],["Este","15 mi"],["Oeste","20 mi"]]},{"q":"Escucha. Empezaste a las 6 a. m. y no has hecho pausas. ¿Qué respondes?","opts":["I’ve been driving for six hours.","I’ve been driving for ten hours.","I’ve been driving for five hours.","I’ve been driving for four hours."],"key":3,"note":"Have you been driving pregunta por el tiempo transcurrido. De las seis a las diez van cuatro horas.","unit":1,"chapter":3,"src":3,"audio":"004","facts":[["Inicio","6 a. m."],["Ahora","10 a. m."],["Quedan","5 h"]]},{"q":"Completa los dos espacios en el orden en que aparecen.","opts":["for / since","since / for","since / since","for / for"],"key":0,"note":"For va con la duración, four hours. Since marca el punto de inicio, six this morning.","unit":1,"chapter":3,"src":4,"focus":"I’ve been driving ___ four hours. I’ve been driving ___ six this morning."},{"q":"Escucha al oficial. ¿Qué respuesta coincide con la ruta?","opts":["I loaded in Dallas.","I loaded in Laredo.","I loaded in Houston.","I loaded in Austin."],"key":1,"note":"Did sitúa la acción en el pasado. Load significa cargar. Elige el lugar de carga, aunque ya estés en otra ciudad.","unit":1,"chapter":4,"src":13,"audio":"010","facts":[["Carga","Laredo"],["Escala","Houston"],["Ahora","Austin"],["Entrega","Dallas"]]},{"q":"Según la bitácora de práctica, ¿qué cantidad te está pidiendo?","opts":["I have four hours left.","I have nine hours left.","I have two hours left.","I have five hours left."],"key":3,"note":"Have left significa «te quedan». Busca el tiempo disponible, no el que ya manejaste.","unit":1,"chapter":3,"src":15,"audio":"090","facts":[["Manejo","4 h"],["Quedan","5 h"],["Pausa","2 h"]]},{"q":"Escucha al operador. ¿Qué entendiste del mensaje?","opts":["Mi jefe me dijo.","Mi jefe me dirá.","Yo le dije a mi jefe.","Mi jefe me llamó."],"key":0,"note":"Told es el pasado de tell. My boss es quien habló y me identifica a quien recibió el mensaje.","unit":1,"chapter":13,"src":19,"audio":"128"},{"q":"¿Qué lugar debes mencionar al oír esta pregunta?","opts":["Laredo","Austin","Dallas","Houston"],"key":2,"note":"Where are you headed? pide tu destino. Where are you? pediría tu ubicación actual.","unit":1,"chapter":4,"src":null,"audio":"123","facts":[["Salida","Houston"],["Escala","Austin"],["Ahora","Laredo"],["Destino","Dallas"]]},{"q":"¿Qué dos documentos te están pidiendo?","opts":["Licencia comercial y carta de porte","Tarjeta médica y carta de porte","Licencia comercial y tarjeta médica","Tarjeta médica y pasaporte"],"key":2,"note":"Escucha las dos partes unidas por and. CDL es la licencia comercial y medical card es la tarjeta médica.","unit":2,"chapter":5,"src":8,"audio":"008"},{"q":"El oficial te pide ver la pieza señalada. ¿Cómo se llama en inglés?","opts":["Spare tire","Front tire","Steering wheel","Seat belt"],"key":0,"note":"Spare indica que está de repuesto. En el dibujo se ve en el soporte bajo la caja.","unit":2,"chapter":7,"src":10,"art":"spare"},{"q":"¿Qué parte de la cabina pide el oficial que le muestres?","opts":["El respaldo del asiento","El volante de la cabina","El seguro de la puerta","El cinturón de seguridad"],"key":3,"note":"En seat belt, seat es asiento y belt es cinturón. Juntas nombran el cinturón de seguridad.","unit":2,"chapter":7,"src":12,"audio":"135"},{"q":"¿Qué luces te pide revisar y en qué punto están?","opts":["Las delanteras, punto 1","Las traseras, punto 2","Las delanteras, punto 2","Las traseras, punto 1"],"key":1,"note":"Tail se refiere a la parte trasera. Headlights son las de enfrente. Check significa revisar.","unit":2,"chapter":6,"src":14,"audio":"136","art":"lights"},{"q":"Escucha la instrucción. ¿Qué combinación de acción y luces corresponde?","opts":["Encender las delanteras","Apagar las traseras","Apagar las delanteras","Encender las traseras"],"key":2,"note":"Turn off significa apagar. Headlights nombra las luces delanteras. Cambiar off por on invierte la acción.","unit":2,"chapter":6,"src":null,"audio":"121"},{"q":"¿Cuál es el documento que falta?","opts":["La licencia comercial","El de la carga","La tarjeta médica","La identificación personal"],"key":1,"note":"Bill of lading es el documento de la carga, también llamado BOL. Missing avisa que falta.","unit":2,"chapter":5,"src":null,"audio":"137"},{"q":"Completa las dos frases. Fíjate en la ortografía y el número.","opts":["breaks / brake","brake / brakes","break / breaks","brakes / break"],"key":3,"note":"Brakes son los frenos. Break es romper. Brake y break suenan igual. Al decir brakes se escucha la s final.","unit":3,"chapter":10,"src":9,"focus":"The ___ are out of adjustment. Don’t ___ the windshield."},{"q":"Estás arriba, en la cabina. ¿Qué movimiento te están pidiendo?","opts":["Bajar de la cabina","Subir a la cabina","Mover la unidad","Acercar la unidad"],"key":0,"note":"Step down indica bajar. Step out of the truck también puede usarse para pedirte que salgas del camión. Aquí la pista que escuchas es down.","unit":3,"chapter":9,"src":11,"audio":"122"},{"q":"¿Qué te diría el oficial al ver la parte trasera de tu caja?","opts":["Your mudflap is dirty.","Your mudflap is missing.","Your mudflap is loose.","Your mudflap is damaged."],"key":1,"note":"Missing indica ausencia. Si la lodera estuviera colocada pero rota, hablarías de daño.","unit":3,"chapter":8,"src":16,"art":"flap"},{"q":"Hace un rato tenías horas disponibles. Ahora el contador marca cero. ¿Qué frase comunica que se agotaron?","opts":["I have an hour left.","I’ve been driving for an hour.","I’m out of diesel.","I’m out of hours."],"key":3,"note":"Out of hours indica que se agotaron las horas disponibles. Out of diesel diría que se terminó el combustible.","unit":3,"chapter":8,"src":17,"facts":[["Antes","1 h"],["Ahora","0 h"]]},{"q":"¿Dónde debe terminar el movimiento que pide el oficial?","opts":["Dentro del área de inspección","En el acotamiento de la carretera","Fuera del área de inspección","En el carril de salida"],"key":0,"note":"Pull into pide entrar con el vehículo a un lugar. Pull over pide orillarse.","unit":3,"chapter":9,"src":18,"audio":"110"},{"q":"¿Qué prueba solicita el oficial?","opts":["Prueba de luces","Prueba de velocidad","Prueba de frenos","Prueba de presión de llantas"],"key":2,"note":"En brake test, brake identifica el sistema y test indica una prueba. Escucha el conjunto.","unit":3,"chapter":10,"src":null,"audio":"125"},{"q":"¿Cómo nombrarías esta señal en inglés?","opts":["Speed limit","No entry","Stop sign","No passing"],"key":2,"note":"El octágono rojo identifica el alto. El nombre completo es stop sign.","unit":4,"chapter":11,"src":20,"audio":"098","art":"stop"},{"q":"Escucha y elige cómo se llama esta señal.","opts":["No entry","No passing","Stop sign","Right turn"],"key":0,"note":"La barra blanca sobre rojo indica entrada prohibida. Entry es el sustantivo y enter es la acción.","unit":4,"chapter":11,"src":20,"audio":"098","art":"entry"},{"q":"¿Qué expresión corresponde a esta señal?","opts":["Stop sign","No entry","No passing","Speed limit"],"key":3,"note":"El número forma parte de la señal. Speed limit es el nombre y 55 es el valor que muestra.","unit":4,"chapter":11,"src":20,"audio":"098","art":"speed"},{"q":"¿Qué nombre corresponde a esta señal de advertencia?","opts":["Deer crossing","Rock slide","Intersection","Right turn"],"key":1,"note":"Las rocas que caen junto a la pendiente identifican el deslave. La expresión de clase es rock slide.","unit":4,"chapter":12,"src":20,"audio":"098","art":"rocks"},{"q":"Identifica la señal por su nombre en inglés.","opts":["Rock slide","Right turn","Deer crossing","Intersection"],"key":2,"note":"Deer identifica al venado y crossing indica el cruce. Nombra la señal antes de explicar su significado.","unit":4,"chapter":12,"src":null,"audio":"098","art":"deer"},{"q":"¿Qué opción nombra la señal sin dar una orden?","opts":["Turn right","Right turn","Left turn","Turn left"],"key":1,"note":"Right turn nombra el giro. Turn right es la instrucción. El oficial pidió el nombre.","unit":4,"chapter":12,"src":null,"audio":"098","art":"right"}];
+const pages68=[{"title":"El peso de la carga","area":"La ficha del viaje","art":"rig","hook":"Si dices my weight, estás hablando de tu propio peso. ¿El peso de qué te está pidiendo el oficial?","formula":["The weight","of the load","is","78,000 pounds."],"examples":[["118","¿Cuál es el peso de tu carga?"],["001","El peso de la carga es de 78,000 libras."]],"tip":"78,000 se lee seventy-eight thousand. Of une dos ideas. The weight of the load es el peso de la carga. What is the model of your truck? pregunta por el modelo de tu camión. En el ejemplo es 2020.","ask":"¿Cómo dirías «el peso de mi carga»?","opts":["My weight on the truck","The weight of my load","The weight of my truck"],"key":1,"why":"Cambia the load por my load. El núcleo del sujeto es weight, por eso usas is."},{"title":"¿Qué unidad necesitas?","area":"Medidas","art":"truckstop","hook":"La caja mide 53 pies. El Love’s más cercano está a 10 millas. Escucha cómo cambia la pregunta.","formula":["My trailer","is","53 feet","long."],"examples":[["002","¿Cuánto mide de largo tu caja?"],["003","Mi caja mide 53 pies de largo."],["119","¿Qué tan lejos está el Love’s más cercano?"],["120","El Love’s más cercano está a diez millas."]],"tip":"Con una caja, how long pide longitud. Con un destino, how far pide distancia. Usa is para una caja y are para varias.","ask":"Tu caja mide 53 pies. ¿Con qué expresión das su longitud?","opts":["53 feet long","53 feet away","53 hours left"],"key":0,"why":"Long expresa la dimensión. Away señala qué tan lejos queda un lugar."},{"title":"El más cercano","area":"Superlativos","art":"distance","hook":"En esta ficha de práctica hay tres paradas. Antes de dar una distancia, identifica cuál te están pidiendo.","formula":["near","nearer","the nearest"],"examples":[["092","¿Qué tan lejos está la gasolinera más cercana?"],["093","Está a diez millas."],["154","El más fuerte."]],"tip":"En este grupo, the nearest es el más cercano y the farthest, el más lejano. Strong da the strongest. Long da the longest. Con otros adjetivos puedes usar the most, como en the most important.","ask":"¿Qué distancia corresponde a the farthest en la ficha?","opts":["10 miles","15 miles","25 miles"],"key":2,"why":"De las tres opciones, 25 millas es la mayor distancia. The nearest queda a 10."},{"title":"Lo recorrido y lo que queda","area":"Bitácora","art":"clock","hook":"Iniciaste a las 6 a. m. y ya son las 10 a. m. En este ejercicio te quedan cinco horas. ¿Cuál cifra corresponde a cada pregunta?","formula":["I","have been driving","for","four hours."],"examples":[["004","¿Cuántas horas llevas manejando hoy?"],["005","Llevo cuatro horas manejando."],["090","¿Cuántas horas te quedan en tu reloj?"],["091","Me quedan cinco horas."]],"tip":"For introduce una duración, como for four hours. Como contraste, since marca el inicio, como since six this morning. Left al final indica lo que queda.","ask":"¿Qué palabra completa “I’ve been driving ___ six this morning”?","opts":["for","since","left"],"key":1,"why":"Las seis son el punto de inicio. Si expresas las cuatro horas transcurridas, usa for four hours."},{"title":"¿En qué ciudad?","area":"Preguntas en ruta","art":"trip","hook":"En esta ruta de práctica cargaste en Laredo, estás en Austin y vas a Dallas. La primera palabra de las tres preguntas es la misma.","formula":["Where","did you","load?"],"examples":[["010","¿Dónde cargaste?"],["011","Cargué en Laredo."],["124","¿Dónde estás?"],["123","¿Hacia dónde vas?"]],"tip":"Did coloca la pregunta en el pasado. Load conserva la forma base después de did. Al contestar, el pasado va en loaded.","ask":"Where are you headed?","opts":["I’m in Austin.","I loaded in Laredo.","I’m headed to Dallas."],"key":2,"why":"Headed apunta al destino. In Austin da tu ubicación e I loaded in Laredo cuenta dónde cargaste."},{"title":"Dos documentos, una pregunta","area":"Documentos","art":"docs","hook":"Escucha el conector and. El oficial puede pedir dos documentos en la misma oración.","formula":["your CDL","and","your medical card"],"examples":[["008","¿Puedo ver tu licencia comercial y tu tarjeta médica?"],["009","Aquí tiene los dos documentos."],["137","Te falta el documento de la carga."]],"tip":"CDL se refiere a la licencia comercial. Medical card es la tarjeta médica. BOL abrevia bill of lading, el documento de la carga.","ask":"You are missing the BOL. ¿Qué falta?","opts":["El documento de la carga","La licencia comercial","La tarjeta médica"],"key":0,"why":"Missing indica que algo falta. Lo que sigue identifica el documento."},{"title":"De frente y de atrás","area":"Partes del camión","art":"lights","hook":"Ubica el frente y la parte trasera. Luego escucha la acción que acompaña a cada pieza.","formula":["Turn off","your","headlights."],"examples":[["121","Apaga las luces delanteras."],["136","Revisa las luces traseras."],["156","Parabrisas."]],"tip":"Headlights, en el punto 1, son los faros delanteros. Tail lights, en el 2, son las luces traseras. Turn off es apagar. Turn on es encender.","ask":"¿Cuál instrucción corresponde al punto 2?","opts":["Check your headlights.","Check your windshield.","Check your tail lights."],"key":2,"why":"Tail te lleva a la parte trasera. Check pide revisar, aunque la luz ya esté encendida."},{"title":"En la cabina y bajo la caja","area":"Equipo","art":"equipment","hook":"Observa las dos piezas. Una palabra aporta el contexto y la otra identifica el objeto.","formula":["seat + belt","spare + tire"],"examples":[["135","Muéstrame el cinturón de seguridad."],["134","¿Puedo ver tu llanta de repuesto?"],["141","¿Tienes una llanta de repuesto?"]],"tip":"Seat significa asiento y belt significa cinturón. Spare señala una pieza de repuesto. Safety significa seguridad, como en el nombre del departamento de seguridad.","ask":"¿Qué cambia entre “Do you have…?” y “Can I see…?”?","opts":["Verla y repararla","Tenerla y mostrarla","Tenerla y cambiarla"],"key":1,"why":"La primera pregunta si tienes la pieza. La segunda pide verla."},{"title":"Falta, se acabó o no funciona","area":"Inspección visual","art":"flap","hook":"Mira la parte trasera. En uno de los lados falta la lodera. ¿Qué palabra describe lo que ves?","formula":["Your mudflap","is","missing."],"examples":[["126","Te falta una lodera."],["127","Se me acabaron las horas."],["157","Se me acabó el diésel."]],"tip":"I don’t have indica que no tienes algo. I’m out of indica que se agotó. Out of service es otra expresión. Significa fuera de servicio.","ask":"Ayer había diésel y ya se agotó. ¿Cómo lo expresas?","opts":["I’m out of diesel.","My tire is out of service.","My mudflap is missing."],"key":0,"why":"Out of diesel habla de combustible agotado. Missing señala una ausencia y out of service indica que algo está fuera de servicio."},{"title":"Entrar, orillarse o bajar","area":"Instrucciones","art":"bay","hook":"¿La instrucción se refiere al movimiento del vehículo o al tuyo? Escucha la palabra que sigue a pull o step.","formula":["Pull","into","the inspection bay."],"examples":[["110","Entra al área de inspección, por favor."],["122","Baja, por favor."],["131","Gracias, señor. Lo mandaré reparar de inmediato."]],"tip":"Pull into pide entrar con el vehículo a un lugar. Pull over pide orillarse. Step down destaca el movimiento al bajar. Step out of the truck también puede pedir salir de la cabina.","ask":"La unidad está frente al área techada. ¿Qué oyes si te piden entrar con ella?","opts":["Pull over.","Step down, please.","Pull into the inspection bay."],"key":2,"why":"Into indica movimiento hacia el interior. Bay ubica el espacio asignado."},{"title":"Frenos y prueba de frenos","area":"Taller","art":"brakes","hook":"Dos palabras pueden sonar igual y escribirse distinto. Primero identifica qué pieza o acción encaja en la frase.","formula":["brake","freno","break","romper"],"examples":[["130","Tus frenos están desajustados."],["125","Necesito que hagas una prueba de frenos."],["155","Presión de aire."]],"tip":"Brake y break suenan igual. Brakes lleva un sonido de s al final. En brake test, la palabra brake especifica qué se va a probar. Air pressure es presión de aire.","ask":"¿Cómo completas “Your ___ are out of adjustment”?","opts":["breaks","brakes","brake"],"key":1,"why":"Are acompaña al plural brakes. La forma escrita breaks corresponde a otra palabra."},{"title":"Nombra la señal","area":"Señalamientos · 1","art":"signs1","hook":"Tapa los nombres, mira cada señal y di su nombre en inglés. Luego escucha el modelo. La cifra es un dato y el nombre identifica la señal.","formula":["What is","the name","of this sign?"],"examples":[["145","Señal de alto."],["146","Entrada prohibida."],["147","Límite de velocidad."],["149","Prohibido rebasar."]],"tip":"Entry nombra la entrada. Enter es el verbo entrar. El texto Do Not Enter aparece en la señal que aquí llamamos no entry.","ask":"¿Cómo se llama la señal que muestra el número 55?","opts":["Stop sign","No passing","Speed limit"],"key":2,"why":"El nombre es speed limit. Si te preguntan por el valor indicado en esa señal, la respuesta es fifty-five."},{"title":"¿Nombre o instrucción?","area":"Señalamientos · 2","art":"signs2","hook":"Una flecha hacia la derecha puede provocar dos respuestas. Escucha si el oficial quiere el nombre o te está indicando una acción.","formula":["right turn","turn right"],"examples":[["148","Vuelta a la derecha."],["153","Gira a la derecha."],["150","Cruce de venados."],["151","Deslave de rocas."],["152","Intersección."]],"tip":"Right turn nombra la vuelta. Turn right comienza con la acción. Left turn nombra la vuelta a la izquierda. Intersection es intersección y cross puede nombrar una cruz.","ask":"El oficial pregunta por el nombre de la señal de giro a la derecha. ¿Qué dices?","opts":["Right turn","Turn right","Turn left"],"key":0,"why":"El nombre termina con turn. Cuando das la orden, turn va al principio."},{"title":"Quién dijo qué","area":"Conversación","art":"exchange","hook":"En una conversación, distingue lo que dijo otra persona de lo que hiciste tú. Separa sujeto, verbo y contexto.","formula":["I","did","nothing wrong."],"examples":[["128","Mi jefe me dijo."],["129","¿Por qué ibas a exceso de velocidad?"],["132","No hice nada malo."],["139","No sé."],["140","Lo sé."]],"tip":"Told es el pasado de tell. Did es el pasado de do. Speeding significa ir a exceso de velocidad. I know es «sé» y I don’t know es «no sé». Cada frase se usa solo si describe lo ocurrido.","ask":"¿Cómo dices «mi jefe me dijo»?","opts":["I told my boss.","My boss told me.","My boss called me."],"key":1,"why":"My boss es la persona que habló. Me identifica a quien recibió el mensaje."},{"title":"¿Desde cuándo?","area":"Duración","art":"years","hook":"La estructura de una duración también sirve para hablar de años de experiencia y de una situación personal.","formula":["I have been","married","for eleven years."],"examples":[["138","¿Cuánto tiempo llevas como operador B1?"],["133","Llevo once años de casado."],["142","Manejo desde las seis de esta mañana."]],"tip":"Después de have been puedes encontrar una actividad en progreso, como driving, o un estado, como married. Usa for con la duración. El ejemplo con since es un contraste de práctica.","ask":"Completa “I have been a B1 driver ___ eleven years”.","opts":["for","since","at"],"key":0,"why":"Once años es un periodo. Usa los años que correspondan a tu experiencia."},{"title":"Una palabra cambia la pieza","area":"Vocabulario de taller","art":"parts","hook":"Lee primero la última palabra. Tank nombra el depósito y leak señala la fuga. La otra palabra te dice de qué se trata.","formula":["air tank","air leak","oil tank","oil leak"],"examples":[["155","Presión de aire."],["156","Parabrisas."],["157","Se me acabó el diésel."]],"tip":"Fuel tank es tanque de combustible. Water tank es tanque de agua. Broken seal indica un sello roto y cracked windshield, un parabrisas agrietado.","ask":"Si el operador dice “oil leak”, ¿qué está reportando?","opts":["Una fuga de aire","Un tanque de aceite","Una fuga de aceite"],"key":2,"why":"Oil identifica el aceite. Leak describe una fuga, mientras que tank nombra el tanque."},{"title":"Tu turno con el oficial","area":"Cierre de sesión","art":"bay","hook":"Haz la última vuelta sin mirar las respuestas. Di qué entendiste en español y contesta en inglés con los datos de la ficha.","formula":["78,000 lb","53 ft","4 horas","Blanca"],"examples":[["000","¿Cuánto pesa tu carga?"],["143","¿De qué color es tu caja?"],["144","Mi caja es blanca."],["004","¿Cuántas horas llevas manejando hoy?"],["002","¿Cuánto mide tu caja de largo?"]],"tip":"Comprueba tus respuestas. The load weighs 78,000 pounds. My trailer is white. I have been driving for four hours. My trailer is 53 feet long.","ask":"El oficial cambia la última pregunta a “How far is the nearest Love’s?” ¿Qué dato hace falta?","opts":["La longitud de la caja","La distancia hasta el establecimiento","La duración del viaje"],"key":1,"why":"How far requiere una distancia. En el ejemplo de la clase, The nearest Love’s is ten miles away."}];
+const guide68={sections:pages68};
+const topics68=['Carga y medidas','Tiempo y ruta','Cabina y documentos','Inspección','Señalamientos'];
+const lines68=Object.fromEntries(Object.entries(voiceIDs).map(([line,id])=>[id,line]));
+function choose68(practice){
+  // Preserve a representative mix on every attempt, including one visual sign.
+  const count=practice?1:3;
+  return shuffle(topics68.flatMap((_,unit)=>shuffle(exam68.map((q,n)=>q.unit===unit?n:-1).filter(n=>n>=0)).slice(0,count)));
+}
+function draw68(id){
+  if(id==="cross")return '<svg viewBox="0 0 160 160" role="img" aria-label="Rombo amarillo con una cruz negra" xmlns="http://www.w3.org/2000/svg"><g transform="rotate(45 80 80)"><rect x="24" y="24" width="112" height="112" rx="7" fill="#ffcc0a"/><rect x="29" y="29" width="102" height="102" rx="4" fill="none" stroke="#121820" stroke-width="4"/></g><path d="M70 32h20v37h30v20H90v39H70V89H40V69H70Z" fill="#111"/></svg>';
+  const isSmall=['entry','right','pass','deer','ahead'].includes(id);
+  return isSmall?g3Sign(id):['lights','belt','spare','docs'].includes(id)?cabArt68(id):art68(id);
+}
+function figure68(id){
+  return `<div class="nf68pic ${['rocks','speed','stop','entry','right','pass','deer','ahead'].includes(id)?'isSign':''}">${draw68(id)}</div>`;
+}
+function hear68(id,show=true){
+  const line=lines68[id];if(!line)return '';
+  return `<div class="nf68sound">${btn('listen68',icon('speaker')+'Escuchar','nf68listen',id)}${btn('listen68','Lento','nf68listen',id,'data-slow="1" aria-label="Escuchar lento"')}
+   ${show?`<details><summary>Ver frase</summary><p lang="en">${esc(line)}</p></details>`:''}</div>`;
+}
+function fields68(fields){
+ return `<div class="nf68facts ${fields.length===4?'nf68four':''}">${fields.map(([k,v])=>`<div>${esc(k)}<strong>${esc(v)}</strong></div>`).join('')}</div>`;
+}
+function stimulus68(q){
+ return `<div class="nf68prompt">${q.art?figure68(q.art):''}${q.facts?fields68(q.facts):''}${q.focus?`<div class="nf68focus" lang="en">${esc(q.focus)}</div>`:''}${q.audio?hear68(q.audio):''}</div>`;
+}
+function outcome68(s,answers){
+ const items=topics68.map((topic,n)=>{
+  const part=answers.filter(a=>s.quiz[a.index].unit===n);
+  if(!part.length)return '';
+  const hit=part.filter(a=>s.quiz[a.index].key===a.answer).length;
+  return `<div><span>${topic}</span><meter min="0" max="${part.length}" value="${hit}" aria-label="${topic}"></meter><b>${hit} / ${part.length}</b></div>`;
+ });
+ return `<div class="nf68report"><h3>Por tema</h3>${items.join('')}</div>`;
+}
+function miss68(q){
+ return `<div class="nf68again">${q.art?figure68(q.art):''}${q.facts?fields68(q.facts):''}${q.focus?`<strong lang="en">${esc(q.focus)}</strong>`:''}
+  ${q.audio?`<p lang="en">${esc(lines68[q.audio])}</p>${hear68(q.audio,false)}`:''}
+  ${btn('study68','Repasar · '+esc(pages68[q.chapter].title)+icon('arrow'),'textbtn',q.chapter)}</div>`;
+}
+
+// Graphics shared between the study cards and downloadable booklet.
+function scene68(id){
+ const sign=(s,label)=>`<div>${draw68(s)}<b>${label}</b></div>`;
+ const scene=(label,inside)=>`<svg viewBox="0 0 600 300" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg"><rect width="600" height="300" fill="#102d47"/>${inside}</svg>`;
+ const text=(x,y,value,n=22,color='#fff',anchor='middle')=>`<text x="${x}" y="${y}" font-family="NF, sans-serif" text-anchor="${anchor}" font-size="${n}" font-weight="700" fill="${color}">${value}</text>`;
+ const small=(x,y,v)=>text(x,y,v,19,'#93dcd4');
+ const line=(x1,y1,x2,y2,c,w=6)=>`<path d="M${x1} ${y1} L${x2} ${y2}" fill="none" stroke="${c}" stroke-linecap="round" stroke-width="${w}"/>`;
+ const dot=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
+ const accent='#ffc052',mint='#4dd7b6';
+ const arrow=(x,y)=>`<path d="M${x} ${y-9} l13 9 -13 9" stroke="${accent}" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
+ if(id==='clock')return scene('De las seis a las diez, cuatro horas de manejo. En el ejercicio quedan cinco horas.',small(300,42,'BITÁCORA DE PRÁCTICA')+
+   text(96,107,'6 a. m.',29)+text(319,107,'10 a. m.',29)+small(96,202,'Inicio')+small(319,202,'Ahora')+
+   line(96,154,514,154,'#43607a',14)+line(96,154,319,154,mint,14)+dot(96,154,19,'#fff')+dot(96,154,11,'#0f5661')+
+   dot(319,154,19,'#fff')+dot(319,154,11,'#0f5661')+arrow(508,154)+text(207,144,'4 h',24,mint)+text(447,245,'5 h disponibles',25,accent)+text(152,245,'4 h de manejo',25,mint));
+ if(id==='distance')return scene('Paradas a 10, 15 y 25 millas desde el mismo punto.',small(300,43,'DISTANCIA DESDE TU UBICACIÓN')+
+   [10,15,25].map((v,i)=>{let y=i*68+93,end=110+v*13;return text(55,y+7,'ABC'[i],25,accent)+line(110,y,435,y,'#28475e',14)+line(110,y,end,y,i===0?mint:'#89b4cc',14)+dot(end,y,12,'#fff')+text(519,y+8,v+' mi',27)}).join(''));
+ if(id==='trip')return scene('De Laredo a Dallas. Ubicación actual en Austin.',small(300,45,'RUTA DE PRÁCTICA')+line(84,157,516,157,'#48657c',11)+line(84,157,300,157,mint,11)+[84,300,516].map((x,i)=>dot(x,157,20,'#ddf6f0')+dot(x,157,11,i===1?accent:'#05736b')+text(x,104,['Laredo','Austin','Dallas'][i],28)+small(x,219,['Cargaste','Estás aquí','Destino'][i])).join('')+arrow(392,157)+arrow(416,157));
+ if(id==='years')return scene('Inicio de un periodo y el tiempo transcurrido hasta hoy.',small(300,46,'DEL INICIO HASTA HOY')+line(80,151,520,151,mint,8)+
+   Array.from({length:12},(_,i)=>dot(80+i*40,151,i===0||i===11?17:6,i===11?accent:'white')).join('')+text(300,112,'11 years',35)+small(80,201,'Inicio')+small(520,201,'Hoy')+text(300,254,'for eleven years',25,accent));
+ if(id==='brakes')return scene('Disco, birlos y pinza del freno. Brake en singular y brakes en plural.',dot(152,150,121,'#091d31')+dot(152,150,108,'#dbe6e8')+dot(152,150,69,'#859fad')+dot(152,150,42,'#31516a')+
+   Array.from({length:24},(_,i)=>dot(152+89*Math.cos(Math.PI*i/12),150+89*Math.sin(Math.PI*i/12),4,'#547082')).join('')+
+   Array.from({length:6},(_,i)=>dot(152+55*Math.cos(Math.PI*i/3),150+55*Math.sin(Math.PI*i/3),8,'#dbe6e8')).join('')+
+   '<path d="M206 49 Q285 88 261 185 L215 175 Q225 118 183 84Z" fill="#fb724d"/><path d="M222 88L247 118M219 105L244 135" stroke="#b84736" stroke-width="6"/>'+text(418,89,'brake',35)+small(418,119,'freno')+line(323,151,511,151,'#355870',2)+text(418,197,'brakes',35,accent)+small(418,231,'frenos'));
+ if(id==='parts')return scene('Depósito de aire y una fuga de aire identificados en inglés.', '<rect x="34" y="83" rx="48" width="218" height="116" fill="#84a9be"/><rect x="34" y="85" width="218" height="92" rx="42" fill="#dbe6e8"/><path d="M93 82v118M188 82v118" stroke="#42718b" stroke-width="15"/><path d="M252 136H433" stroke="#829caa" stroke-width="22"/><path d="M252 130H433" stroke="#e1ebf3" stroke-width="6"/><path d="M379 120L365 137L386 153" fill="none" stroke="#112f48" stroke-width="8"/><path d="M420 108q48 -20 93 -6M441 135h100M420 164q45 24 93 10" stroke="#59d6bd" stroke-width="7" fill="none" stroke-linecap="round"/>'+text(145,247,'air tank',28)+text(445,247,'air leak',28,accent));
+ if(id==='exchange')return scene('De mi jefe a mí, y de mí a mi jefe.',small(300,41,'¿QUIÉN HABLÓ?')+text(300,100,'My boss told me.',34)+text(300,142,'Mi jefe     →     Yo',25,accent)+line(95,163,505,163,'#44677b',2)+text(300,216,'I told my boss.',34)+text(300,256,'Yo     →     Mi jefe',25,mint));
+ if(id==='signs1'||id==='signs2'){
+  const data=id==='signs1'?[['stop','Stop sign'],['entry','No entry'],['speed','Speed limit'],['pass','No passing']]:[['right','Right turn'],['deer','Deer crossing'],['rocks','Rock slide'],['cross','Intersection']];
+  return '<div class="nf68plates">'+data.map(x=>sign(...x)).join('')+'</div>';
+ }
+ if(id==='equipment')return '<div class="nf68pair">'+draw68('belt')+draw68('spare')+'</div>';
+ return draw68(id);
+}
+
+function reader68(){
+ const pg=pages68[lesson],total=pages68.length,last=lesson===total-1;
+ if(!pg)return '';
+ const directory=pages68.map((s,n)=>btn('slide',`<span>${String(n+1).padStart(2,'0')}</span>${esc(s.title)}`,'nf68jump',n,n===lesson?'aria-current="page"':'')).join('');
+ const next=last?btn('practice','Práctica de 5 preguntas '+icon('arrow'),'btn primary nf68next'):btn('slide','Siguiente '+icon('next'),'btn primary nf68next',lesson+1);
+ return `<article class="nf68book">
+  <div class="nf68tools">
+   <details><summary>${icon('list')} Índice · ${lesson+1}/${total}</summary><div class="nf68index">${directory}</div></details>
+   <a href="./portal/g3-s68.pdf" download="NorthFront-G3-68-Libro.pdf" class="nf68download">${icon('down')}Libro PDF</a>
+  </div>
+  <div class="nf68track" aria-label="Página ${lesson+1} de ${total}"><span style="width:${(lesson+1)*100/total}%"></span></div>
+  <div class="nf68spread">
+   <div class="nf68intro">
+    <div class="nf68head"><span>${esc(pg.area)}</span><h2>${esc(pg.title)}</h2><p>${esc(pg.hook)}</p></div>
+    <div class="nf68art">${scene68(pg.art)}</div>
+    <div class="nf68formula" lang="en">${pg.formula.map(x=>`<span>${esc(x)}</span>`).join('')}</div>
+   </div>
+   <div class="nf68study">
+    <div class="nf68listenhead"><h3>Escucha y repite</h3>${btn('hide68','Ocultar texto','textbtn','','aria-pressed="false"')}</div>
+    <div class="nf68lines">${pg.examples.map(([id,es],n)=>`<div class="nf68line"><div><span class="nf68serial">${n+1}</span><div class="nf68copy"><strong lang="en">${esc(lines68[id])}</strong><p>${esc(es)}</p></div></div>${hear68(id,false)}</div>`).join('')}</div>
+    <div class="nf68tip"><strong>Fíjate en esto</strong><p>${esc(pg.tip)}</p></div>
+   </div>
+  </div>
+  <section class="nf68test">
+   <div><div class="nf68tag">Tu turno · Sin calificación</div><h3>${esc(pg.ask)}</h3></div>
+   <div class="nf68choices">${pg.opts.map((value,n)=>btn('key68',`<span>${'ABC'[n]}</span> ${esc(value)}`,'nf68pick',n)).join('')}</div>
+   <div role="status" class="nf68why" aria-live="polite"></div>
+  </section>
+  <div class="nf68foot">${btn('slide',icon('back')+'Anterior','textbtn',lesson-1,lesson?'':'disabled')}${next}</div>
+  ${last?'':btn('practice','Practicar sin gastar intentos','textbtn nf68drill')}
+ </article>`;
+}
+function test68(el){
+ const page=pages68[lesson],ok=Number(el.dataset.value)===page.key,why=$('.nf68why');
+ for(const b of document.querySelectorAll('.nf68pick')){
+  b.classList.toggle('nf68right',ok&&b===el);
+  b.classList.toggle('nf68wrong',!ok&&b===el);
+  b.setAttribute('aria-pressed',String(b===el));
+ }
+ why.classList.toggle('passed',ok);
+ why.textContent=ok?'Correcto. '+page.why:'Revisa tu respuesta. '+page.why+' Intenta otra vez.';
+ if(why.getBoundingClientRect().bottom>innerHeight)why.scrollIntoView({block:'nearest'});
+}
+function hide68(el){
+ const state=el.getAttribute('aria-pressed')!=='true';
+ el.setAttribute('aria-pressed',String(state));el.textContent=state?'Mostrar texto':'Ocultar texto';
+ const top=el.getBoundingClientRect().top;
+ for(const node of document.querySelectorAll('.nf68book .nf68copy,.nf68book .nf68plates b,.nf68book .nf68tip,.nf68book .nf68formula'))node.hidden=state;
+ window.scrollBy({top:el.getBoundingClientRect().top-top,behavior:'instant'});
+}
+
 function bookView(){
   const {book,guide}=current;
   if(!book&&!guide&&!current.route)return `<div class="panel stack"><h2>Libro pendiente</h2><p class="sub">Esta sesión aún no tiene un libro vinculado. Puedes repasar la grabación.</p>${btn('tab','Ver grabación','btn outline','video')}</div>`;
-  return (current.route?btn('route',roadBadge+'<span>En ruta con el oficial · Practica en el mapa</span>'+icon('next'),'btn outline mapAction'):'')+(guide?guided():'')+(book?`<div class="panel stack"><div class="lessonTop"><span class="boxicon">${icon('book')}</span><div><h2>Libro de estudio</h2><small class="muted">Sesión ${current.n} · PDF en Google Drive</small></div></div>
+  return (current.route?btn('route',roadBadge+'<span>En ruta con el oficial · Practica en el mapa</span>'+icon('next'),'btn outline mapAction'):'')+(guide?guided():'')+(book?`<div class="panel stack"><div class="lessonTop"><span class="boxicon">${icon('book')}</span><div><h2>${guide===guide68?'Libro original de clase':'Libro de estudio'}</h2><small class="muted">Sesión ${current.n} · PDF en Google Drive</small></div></div>
   <div class="actions">${btn('read',icon('book')+'Leer aquí','btn primary')}${external(drive(book),'Abrir en Drive '+icon('open'))}${external('https://drive.google.com/uc?export=download&id='+book,icon('down')+'Descargar')}</div><div id="reader" hidden></div></div>`:'');
 }
 
@@ -2347,8 +2857,9 @@ function quizIntro(){
   const lookup=guest&&!student&&record.data?.intentos>0;
   if(s.quiz.length<15)return `<div class="panel stack"><h2>Examen en preparación</h2><p>El banco aún no tiene 15 preguntas disponibles.</p>${btn('practice','Practicar sin gastar intentos','btn outline')}</div>`;
   return `<div class="panel stack">
-    <div class="lessonTop"><span class="boxicon">${icon('exam')}</span><div><h2>Examen de la sesión ${s.n}</h2><span class="small">15 preguntas al azar · 3 intentos</span></div></div>
+    <div class="lessonTop"><span class="boxicon">${icon('exam')}</span><div><h2>Examen de la sesión ${s.n}</h2><span class="small">${s.quiz===exam68?"15 preguntas · 5 temas · 3 intentos":"15 preguntas al azar · 3 intentos"}</span></div></div>
     ${lookup||record.invalid?'':`<div class="stats"><div><strong>${score?.best??'—'}</strong>Mejor de 100</div><div><strong>${attempts}/3</strong>Intentos</div><div><strong>${3-attempts}</strong>Disponibles</div></div>`}
+    ${s.quiz===exam68?'<div class="nf68badge"><b>Inglés en la inspección</b><br>Escucha al oficial y di qué entendiste antes de elegir. Puedes repetir el audio, bajar la velocidad o abrir «Ver frase».</div>':''}
     <p class="sub">Elige una respuesta por pregunta. Puedes volver y cambiarla antes de entregar. Al final verás los errores y tu mejor resultado.</p>
     ${guest?`
       <p class="sub">Como invitado, tu nombre, mejor nota e intentos quedan sin contraseña en este navegador. La pausa dura hasta que salgas o recargues. Para separar tus resultados, usa tu perfil desde el inicio.</p>
@@ -2362,7 +2873,7 @@ function quizIntro(){
   <div class="panel stack"><div><h3>Práctica libre</h3><p class="sub">Responde cinco preguntas con corrección inmediata. Puedes practicar las veces que quieras sin gastar intentos.</p></div>${btn('practice','Practicar 5 preguntas','btn outline')}</div>`;
 }
 function makeRun(practice,selection=null){
-  const bank=current.quiz, ids=shuffle(selection||bank.map((_,i)=>i)).slice(0,selection?selection.length:practice?5:15);
+  const bank=current.quiz, ids=!selection&&bank===exam68?choose68(practice):shuffle(selection||bank.map((_,i)=>i)).slice(0,selection?selection.length:practice?5:15);
   return {practice,edition:current.edition,pos:0,checked:false,items:ids.map(index=>({index,order:shuffle([0,1,2,3]),answer:null}))};
 }
 function saveDraft(){
@@ -2390,6 +2901,7 @@ function questionView(){
     ${progress(pos+1,items.length)}
     ${!practice&&run.review&&!last?btn('checkAll','Volver a la revisión','textbtn'):''}
     <h2 class="qTitle" id="questionTitle">${esc(q.q)}</h2>
+    ${current.quiz===exam68?stimulus68(q):""}
     <div role="group" aria-labelledby="questionTitle" class="opts">${item.order.map((k,j)=>{
       const selected=item.answer===k;
       const cls=checked?(k===q.key?'correct':selected?'wrong':''):selected?'selected':'';
@@ -2446,7 +2958,8 @@ function resultView(){
   return `<article class="panel stack"><div class="results"><div class="score"><b>${points}</b>de 100</div>
     <div><h2>${practice?'Práctica completada':'Examen terminado'}</h2>
     <p>Acertaste ${correct} de ${answers.length}.</p><p class="sub">${practice?'No gastaste intentos.':'Mejor nota · '+d.best+'/100 · '+d.attempts+' de 3 intentos'}</p></div></div>
-    ${missed.length?`<div><h3>Repasa tus errores</h3>${missed.map(a=>{const q=s.quiz[a.index];return `<div class="miss"><strong>${esc(q.q)}</strong><p class="muted">Tu respuesta · ${esc(q.opts[a.answer])}</p><p class="good">Correcta · ${esc(q.opts[q.key])}</p>${q.note?'<p>'+esc(q.note)+'</p>':''}</div>`}).join('')}</div>${btn('retry','Practicar solo mis errores','btn primary')}`:'<p class="notice">¡Todas correctas! Ya puedes repasar otra sesión.</p>'}
+    ${s.quiz===exam68?outcome68(s,answers):''}
+    ${missed.length?`<div><h3>Repasa tus errores</h3>${missed.map(a=>{const q=s.quiz[a.index];return `<div class="miss"><strong>${esc(q.q)}</strong><p class="muted">Tu respuesta · ${esc(q.opts[a.answer])}</p><p class="good">Correcta · ${esc(q.opts[q.key])}</p>${q.note?'<p>'+esc(q.note)+'</p>':''}${s.quiz===exam68?miss68(q):''}</div>`}).join('')}</div>${btn('retry','Practicar solo mis errores','btn primary')}`:'<p class="notice">¡Todas correctas! Ya puedes repasar otra sesión.</p>'}
     ${!practice&&d?.temporary?'<p class="notice">No se pudo guardar el resultado. Se perderá al salir o recargar.</p>':''}
     ${!practice&&group.wa?btn('share',icon('msg')+'Enviar calificación al profe','btn solid'):''}
     ${btn('pause','Volver al examen','btn outline')}</article>`;
@@ -2572,6 +3085,11 @@ document.addEventListener('click',async e=>{
       const target=$('#reader');target.hidden=!target.hidden;target.innerHTML=target.hidden?'':iframe(current.book,'Libro de estudio',true);el.innerHTML=icon('book')+(target.hidden?'Leer aquí':'Cerrar libro');break;
     }
     case 'slide':lesson=i;rememberPlace();pane();break;
+    case 'listen68':if(current?.guide===guide68&&lines68[v])speaker(lines68[v],el.dataset.slow==='1',el);break;
+    case 'study68':
+      if(current?.guide===guide68&&pages68[i]){tab='books';lesson=i;rememberPlace();detail();$('#pane').scrollIntoView({block:'start'})}break;
+    case 'hide68':if(current?.guide===guide68)hide68(el);break;
+    case 'key68':if(current?.guide===guide68)test68(el);break;
     case 'listen':listen(i,el);break;
     case 'lookupGuest':checkGuest($('#examName').value.trim(),true);break;
     case 'start':start(false);break;
