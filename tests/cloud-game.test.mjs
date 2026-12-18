@@ -1,19 +1,27 @@
 // Run with PGLITE_DIR and, if needed, CHROMIUM_PATH as in cloud-run.mjs / career.test.mjs.
+// NF_CAREER_FIXTURE and NF_PRACTICE_DIR point to private files outside this repository.
 // Two isolated mobile browser contexts, real PostgreSQL migrations, synthetic auth
 // sessions. No Supabase project, real mailbox, physical device or public site.
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {join} from 'node:path';
+import {isDeepStrictEqual} from 'node:util';
 import assert from 'node:assert/strict';
 import {createTestDatabase} from './cloud-run.mjs';
+import {lessonCards,setExamples} from '../portal/career/curriculum.js?v=20261217career2';
+const missing=['NF_CAREER_FIXTURE','NF_PRACTICE_DIR'].filter(name=>!process.env[name]);
+if(missing.length){
+  console.log('SKIP tests/cloud-game.test.mjs (requires private '+missing.join(' and ')+')');
+  process.exit(0);
+}
 const {chromium}=createRequire(import.meta.url)('playwright');
-const classroom=readFileSync('portal/aula.js','utf8');
-const section=(start,end)=>{
-  const i=classroom.indexOf(start),j=classroom.indexOf(end,i);
-  assert(i>=0&&j>i,start);
-  return classroom.slice(i,j);
-};
-const curriculum=[section('const missions=','const training='),section('const roads=','function routeKey('),
-  section('function g3Sign(','function g3Trip(')].join('\n');
+const groups=['g2','g3','g4','av','individual'];
+const practices=new Map();
+for(const group of groups){
+  const {examples,g3Cards=[]}=JSON.parse(readFileSync(join(process.env.NF_PRACTICE_DIR,group+'.json'),'utf8'));
+  setExamples(group,examples);
+  practices.set(group,{examples,g3Cards});
+}
 const db=await createTestDatabase();
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
 const errors=[], calls=[];
@@ -49,24 +57,27 @@ async function phone(width,group='g3'){
     return route.fulfill({contentType:'text/javascript',body:readFileSync('portal/career'+pathname,'utf8')});
   });
   await page.goto('https://northfront.invalid/');
-  await page.addScriptTag({content:curriculum});
-  await page.evaluate(async ({userID,group})=>{
+  await page.evaluate(async ({userID,group,practice})=>{
+    const {lessonCards,setExamples}=await import('/curriculum.js?v=20261217career2');
+    const {examples,g3Cards}=practice;
+    setExamples(group,examples);
     const {openAccount}=await import('/account.js');
     const profile=await openAccount({rpc:window.rpc},{id:userID,user_metadata:{display_name:'Ruta17'}},
       true,group,()=>({}),()=>{throw Error('Unexpected session expiry')});
     const {startCareer}=await import('/game.js');
     const state=window.student=profile.data;
     const empty=()=>'';
-    startCareer({lab:document.querySelector('#lab'),group:{id:group},profile,state,
+    startCareer({lab:document.querySelector('#lab'),group:{id:group,practice},profile,state,
       record:()=>{throw Error('Unexpected notebook write')},speaker:empty,stopVoice:empty,
       icon:empty,esc:String,toast:empty,progress:empty,shuffle:x=>[...x],exitLab:empty,
-      missions,newG4,roads,g3Cards,g3Reference,cityScene:empty,
+      missions:{[group]:[]},roads:{[group]:[]},g3Cards,g3Reference:empty,cityScene:empty,
       ...await import('/workshop.js'),...await import('/cities.js')});
     window.hit=id=>{
       const button=document.querySelector('[data-cr="'+id+'"]');
-      if(!button||button.disabled)throw Error(id+' unavailable: '+document.body.innerText.slice(0,280));
+      if(!button||button.disabled)throw Error(id+' unavailable');
       button.click();
     };
+    const cards=lessonCards(group);
     window.solve=()=>{
       if(document.querySelector('[data-cr="say0"]'))return hit('say0');
       const id=student.career.trip.queue[0].id;
@@ -75,10 +86,7 @@ async function phone(width,group='g3'){
         line=g3Cards[+id.slice(3)][1].replaceAll('|',' ');
         hit('intent0');
       }else{
-        const common={cdl:roads.g3.stops[4],origin:roads.g4.stops[1],dock:roads.g3.stops[5],seal:roads.g4.stops[3]};
-        const stops=[...roads[group].stops];
-        if(group==='av')stops.push(...roads.g3.stops.slice(0,4),...[1,2,4,5].map(i=>roads.individual.stops[i]));
-        line=id.startsWith('m')?[...missions.g4[3],...newG4[3]][+id.slice(1)][2].replaceAll('|',' '):(common[id]||stops[+id.slice(1)])[1];
+        line=cards[id].line;
       }
       const input=document.querySelector('#cr-word');
       if(input){
@@ -96,7 +104,7 @@ async function phone(width,group='g3'){
       }
       hit('check');
     };
-  },{userID:user_id,group});
+  },{userID:user_id,group,practice:practices.get(group)});
   const run=async (...ids)=>{
     for(const id of ids){
       await page.evaluate(id=>{
@@ -114,6 +122,14 @@ async function phone(width,group='g3'){
 }
 
 try{
+  const expected=[];
+  for(const group of groups){
+    for(const [id,card] of Object.entries(lessonCards(group))){
+      expected.push(['guide:'+group,id,card.line]);
+    }
+  }
+  const {rows}=await db.query("select deck,card,answer from private.nf_cards where deck like 'guide:%'");
+  assert.ok(isDeepStrictEqual(rows.map(r=>[r.deck,r.card,r.answer]).sort(),expected.sort()),'Client and server answer keys differ');
   for(const group of ['g2','g3','g4','av']){
     await db.query('insert into private.nf_enrollments(email,group_code) values ($1,$2)',[group+'@example.invalid',group]);
     await db.query('insert into auth.users(email,email_confirmed_at) values ($1,now())',[group+'@example.invalid']);

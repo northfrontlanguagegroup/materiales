@@ -1,0 +1,6 @@
+
+# Local teaching exports and private reference sources must not ship with Pages.
+portal/study/*.json
+NorthFront-*.zip
+NorthFront-*.sqlite*
+NorthFront-*.pdf

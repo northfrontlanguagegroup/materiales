@@ -6,7 +6,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const origin='https://classroom.invalid';
-const assets=new Map(['aula.js','aula.css','exam-status.js','DMSans_400Regular.woff',
+const assets=new Map(['estudio.js','aula.css','exam-status.js','DMSans_400Regular.woff',
   'DMSans_700Bold.woff','BarlowCondensed_700Bold.woff'].map(file=>[
   '/portal/'+file,readFileSync('portal/'+file)
 ]));
@@ -15,7 +15,7 @@ const fixture=`<!doctype html><html lang="es"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{background-image:url("data:image/webp;base64,UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA")}</style>
 <link rel="stylesheet" id="nf-style" href="/portal/aula.css?v=test" media="print">
-<script defer src="/portal/aula.js?v=test"></script>
+<script defer src="/portal/estudio.js?v=test"></script>
 <script defer src="/portal/exam-status.js?v=test"></script></head>
 <body><script>
 window.activo=-1;

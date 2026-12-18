@@ -3,11 +3,22 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {join} from 'node:path';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const base='https://convoy.invalid';
-const assets=new Map(['game','workshop','parts','convoy','cities','arcade','scenes'].map(name=>[
+const assets=new Map(['game','curriculum','workshop','parts','convoy','cities','arcade','scenes'].map(name=>[
   '/'+name+'.js',readFileSync('portal/career/'+name+'.js','utf8')
 ]));
+// Supply classroom examples in memory only. With no private fixture, exercise
+// the same controls and scoring using unique sample text, never published answers.
+const privateDir=process.env.NF_PRACTICE_DIR;
+const courses=['g2','g3','g4','av','individual'];
+const decks=Object.fromEntries(courses.map(id=>{
+  const rows=privateDir?JSON.parse(readFileSync(join(privateDir,id+'.json'),'utf8')).examples:
+    Array.from({length:24},(_,i)=>[i+1,`Sample ${id} ${i} [term${i}]`,`Ejemplo ${id} ${i}`,`texto${i}`]);
+  assert.equal(rows.length,24,'Incomplete practice deck for '+id);
+  return [id,rows];
+}));
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
 try{
   const page=await browser.newPage({reducedMotion:'reduce',serviceWorkers:'block'});
@@ -22,10 +33,14 @@ try{
     return route.abort();
   });
   await page.goto(base);
-  const summary=await page.evaluate(async()=>{
+  const summary=await page.evaluate(async decks=>{
+    const {setExamples,lessonExamples}=await import('/curriculum.js?v=20261217career2');
+    for(const [id,rows] of Object.entries(decks))setExamples(id,rows);
+
     const {startCareer}=await import('/game.js');
     const workshop=await import('/workshop.js');
     const {careerCities}=await import('/cities.js');
+    const {weeklyQuestions}=await import('/convoy.js');
     const lab=document.querySelector('#lab');
     const Clock=Date;
     let now=Clock.UTC(2027,0,6,18);
@@ -49,7 +64,7 @@ try{
     let state,student,checks=0;
     const club=()=>state.career.convoy;
     function check(ok,msg){
-      if(!ok)throw Error(msg+'\n'+lab.innerText.slice(0,450));
+      if(!ok)throw Error(msg);
       checks++;
     }
     function hit(id){
@@ -59,7 +74,7 @@ try{
     }
     function load(n,id='av',demo=false){
       student=n;
-      const group={id,sessions:[{id:'a',quiz:Array(15).fill(1)}]};
+      const group={id,practice:{examples:decks[id]},sessions:[{id:'a',quiz:Array(15).fill(1)}]};
       state={name:secret[0],results:{a:{student:secret[3],attempts:1,best:87}},career:structuredClone(fixtures[n])};
       startCareer({lab,group,state,profile:true,previewMode:demo,
         record:()=>{fixtures[student]=structuredClone(state.career)},
@@ -100,12 +115,29 @@ try{
       check(balances()===before,'Import changed private progress or rewards');
     }
     const answers=new Map();
+    for(const group of ['av','g2','g3','g4','individual']){
+      const examples=lessonExamples(group),unique=new Set();
+      for(let week=0;week<15;week++){
+        const cases=weeklyQuestions(group,week);
+        check(cases.length===5&&new Set(cases.map(c=>c.prompt)).size===5,'Repeated item in a challenge');
+        check(JSON.stringify(cases)===JSON.stringify(weeklyQuestions(group,week)),'Unstable schedule');
+        for(const row of cases){
+          const example=examples.find(e=>[e.en,e.es,e.prompt].includes(row.prompt));
+          check(example&&example.source===row.source&&row.tip.includes(example.gloss),'Wrong course source');
+          const expected=row.prompt===example.en?example.es:row.prompt===example.es?example.en:example.gap;
+          check(row.choices[0]===expected&&new Set(row.choices).size===3,'Wrong or duplicate answer');
+          unique.add(row.prompt);
+        }
+      }
+      check(unique.size===72,'Incomplete weekly rotation in '+group);
+    }
     function compete(reload=false){
       const before=balances(),n=student;
       hit('cv-go');
       let hits=0;
       for(let i=0;i<5;i++){
         const prompt=get('h1').textContent,choices=all('.cv-answers button span');
+        check(get('.cv-solo .eyebrow').textContent.includes('Avanzado · Sesión'),'Source missing from contest');
         check(choices.length===3&&club().entry.picks.length===i,'Contest length or duplicate guess');
         if(!answers.has(prompt))answers.set(prompt,choices[i%3].textContent);
         const j=choices.findIndex(el=>el.textContent===answers.get(prompt));
@@ -167,8 +199,17 @@ try{
     hit(rival);get('details').open=true;hit('cv-delete');
     load(1);check(!btn(rival)&&club().cards.length===0,'Deleted rival came back');
     load(0);check(!!btn('cv-see'+b),'Local removal modified the other profile');
+    // Weekly points from a challenge before this content update still count,
+    // without crediting the learner with answers to unfamiliar questions.
+    const currentScore=share();
+    delete fixtures[0].convoy.entry.previous;
+    load(0);
+    check(share()===currentScore,'Guide migration changed the weekly score or card');
+    hit('cv-results');
+    check(all('details').length===5&&all('details').every(el=>el.textContent.includes('Reto anterior')),
+      'A previous answer was attributed to a new question');
     return {checks,profiles:fixtures.length,questions:answers.size};
-  });
+  },decks);
   assert.deepEqual(errors,[]);
   console.log(summary);
 }finally{await browser.close()}

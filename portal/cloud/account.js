@@ -57,6 +57,11 @@ export async function openAccount(auth,user,remember,requestedGroup,blank,onExpi
       account.admin=materials?.isAdmin===true;
       return materials;
     },
+    async activity(action,input={}){
+      ensure();
+      if(action!==(account.admin?'report':'track'))throw Error('NF_FORBIDDEN');
+      return request('nf_activity',{p_action:action,p_input:input});
+    },
     async manage(action,input={}){
       ensure();
       if(!account.admin)throw Error('NF_FORBIDDEN');

@@ -1,5 +1,5 @@
 import {openPartsLab,masteredParts} from './parts.js?v=3';
-import {startConvoy} from './convoy.js?v=1';
+import {startConvoy} from './convoy.js?v=20261217convoy';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // First entries keep the saved model, paint, rim and accessory indices of the original garage.
 const palette=[

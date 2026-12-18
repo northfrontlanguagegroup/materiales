@@ -1,3 +1,4 @@
+@import url("./activity-view.css?v=20261217act1");
 #nf-admin{padding:36px 0 60px;outline:0}
 #nf-admin h1{font-size:clamp(2rem,4.1vw,3rem);letter-spacing:-.055em;overflow-wrap:anywhere}
 #nf-admin h2{font-size:1.45rem}
@@ -134,4 +135,8 @@
 .ad-segments button{flex-direction:row;padding:9px 12px}
 .ad-classes{grid-template-columns:1fr}
 .ad-tools select{grid-column:1/-1}
+}
+@media(max-width:540px){
+.ad-head .ad-actions:has([data-ad=move]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch}
+.ad-head .ad-actions:has([data-ad=move]) [data-ad=activity]{grid-column:1/-1}
 }

@@ -3,11 +3,22 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {join} from 'node:path';
 const {chromium}=createRequire(import.meta.url)('playwright');
 const base='https://workshop.invalid';
-const assets=new Map(['game','workshop','parts','convoy','cities','arcade','scenes'].map(name=>[
+const assets=new Map(['game','curriculum','workshop','parts','convoy','cities','arcade','scenes'].map(name=>[
   '/'+name+'.js',readFileSync('portal/career/'+name+'.js','utf8')
 ]));
+// Supply classroom examples in memory only. With no private fixture, exercise
+// the same controls and scoring using unique sample text, never published answers.
+const privateDir=process.env.NF_PRACTICE_DIR;
+const courses=['g2','g3','g4','av','individual'];
+const decks=Object.fromEntries(courses.map(id=>{
+  const rows=privateDir?JSON.parse(readFileSync(join(privateDir,id+'.json'),'utf8')).examples:
+    Array.from({length:24},(_,i)=>[i+1,`Sample ${id} ${i} [term${i}]`,`Ejemplo ${id} ${i}`,`texto${i}`]);
+  assert.equal(rows.length,24,'Incomplete practice deck for '+id);
+  return [id,rows];
+}));
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
 try{
   const page=await browser.newPage({reducedMotion:'reduce',serviceWorkers:'block'});
@@ -22,19 +33,22 @@ try{
     return route.abort();
   });
   await page.goto(base);
-  const summary=await page.evaluate(async()=>{
+  const summary=await page.evaluate(async decks=>{
+    const {setExamples}=await import('/curriculum.js?v=20261217career2');
+    for(const [id,rows] of Object.entries(decks))setExamples(id,rows);
+
     const {startCareer}=await import('/game.js');
     const workshop=await import('/workshop.js');
     const {careerCities}=await import('/cities.js');
     const lab=document.querySelector('#lab');
-    const group={id:'av',sessions:['a','b','c','d'].map(id=>({id,quiz:Array(15).fill(1)}))};
+    const group={id:'av',practice:{examples:decks.av},sessions:['a','b','c','d'].map(id=>({id,quiz:Array(15).fill(1)}))};
     const roads=Object.fromEntries(['av','g3','g4','individual'].map(id=>[id,{
       stops:Array.from({length:6},(_,i)=>['Prompt '+i,'Example answer '+i,'X','Y','Explanation'])
     }]));
     const empty=()=>'';
     let state,saved,seed=45,checks=0,rounds=0,questions=0,inspected=0;
     function check(ok,message){
-      if(!ok)throw Error(message+'\n'+lab.innerText.slice(0,650));
+      if(!ok)throw Error(message);
       checks++;
     }
     const get=s=>lab.querySelector(s);
@@ -121,6 +135,7 @@ try{
     const badges=()=>Object.values(state.career.partSkills||{}).filter(v=>v===3).length;
     load();hit('partsLab');
     const front=explore(0),side=explore(1),rear=explore(2);
+    check(new Set([...front.values(),...side.values(),...rear.values()]).size===29,'The full truck lab must retain its 29 parts');
     check(!badges()&&state.career.coins===0&&state.career.xp===0,'Exploring alone awarded credit');
     for(const [view,words] of [front,side,rear].entries()){
       hit('pt-view'+view);
@@ -260,7 +275,7 @@ try{
     load(saved);gold();hit('equip');
     check(state.career.parts.Rines===2&&state.career.coins===0,'Legacy ownership lost');
     return {checks,rounds,questions,inspected,paidItems:stock.filter(item=>item.price>0).length,paidCategories:paidCategories.size};
-  });
+  },decks);
   assert.deepEqual(errors,[]);
   console.log(summary);
 }finally{await browser.close()}

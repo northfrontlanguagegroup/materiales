@@ -1,5 +1,6 @@
 // The server checks the live, verified owner on every call. The browser
 // stores no roster, session identifiers, or grades outside the current view.
+import {startActivity} from './activity-view.js?v=20261217act1';
 const cities=['Dallas','Houston','Tulsa','Albuquerque','Phoenix','Los Ángeles','San Antonio','El Paso','Kansas City','Denver','Chicago','Memphis'];
 const fmt=new Intl.DateTimeFormat('es-MX',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',timeZone:'America/Matamoros'});
 const stamp=value=>value&&Number.isFinite(Date.parse(value))?fmt.format(new Date(value)):'Sin actividad';
@@ -9,6 +10,7 @@ const labels={all:'Todos',on:'Activos',waiting:'Pendientes',off:'Bajas'};
 const singular={on:'Activo',waiting:'Pendiente',off:'Baja'};
 const actionText={add:'Alta',move:'Cambio de grupo',suspend:'Baja',restore:'Reactivación'};
 const glyph={
+ activity:'M2 12h5l3-9 4 18 3-9h5',
  plus:'M12 5v14M5 12h14',refresh:'M20 11a8 8 0 1 0-1.5 6M20 5v6h-6',
  user:'M3 21v-2a6 6 0 0 1 6-6h3a6 6 0 0 1 6 6v2M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M19 7v6m-3-3h6',
  search:'M17 10a7 7 0 1 0-14 0 7 7 0 1 0 14 0M15 15l6 6',
@@ -40,6 +42,7 @@ const button=(key,label,cls='btn outline',value='')=>`<button type="button" clas
 
 export function startAdmin({node,owner,modal,modalBox,esc,active}){
   let groups=[],students=[],term='',filter='all',course='',sort='name',page=0,detail=null,tab='study',index=0;
+  let stopActivity;
   let serial=0,submitting=false,message='',onlyExams=false;
   const size=12;
   const find=s=>node.querySelector(s);
@@ -48,7 +51,25 @@ export function startAdmin({node,owner,modal,modalBox,esc,active}){
   const options=(chosen,omit)=>groups.filter(g=>g.id!==omit).map(g=>`<option value="${esc(g.id)}" ${chosen===g.id?'selected':''}>${esc(g.name)}</option>`).join('');
   const notice=()=>message?`<p class="ad-alert" role="status">${svg('check')}${esc(message)}</p>`:'';
   const wait=()=>{node.innerHTML='<p role="status" class="ad-empty">Consultando el aula…</p>'};
+  const changeHash=hash=>history.replaceState(history.state,'',location.pathname+location.search+hash);
+  function activity(){
+    ++serial;
+    changeHash('#actividad');
+    stopActivity=startActivity({node,owner,active,esc,svg,groups,students,
+      group:detail?'':course,email:detail?.student.email||'',
+      showStudent:(email,catalog,roster)=>{
+        groups=catalog;
+        students=roster;
+        void load(email);
+        window.scrollTo(0,0);
+      }});
+  }
   async function load(email=''){
+    if(stopActivity){
+      stopActivity();
+      stopActivity=null;
+      changeHash('#alumnos');
+    }
     const request=++serial;
     wait();
     try{
@@ -67,6 +88,7 @@ export function startAdmin({node,owner,modal,modalBox,esc,active}){
   const intro=(title,subtitle,actions)=>`<section class="ad-head"><div><h1>${title}</h1><p>${subtitle}</p></div><div class="ad-actions">${actions}</div></section>`;
   function showList(){
     node.innerHTML=intro('Alumnos','Inscripciones y progreso de NorthFront.',
+      button('activity',svg('activity')+'Actividad','btn solid')+
       button('list',svg('refresh')+'Actualizar')+button('add',svg('plus')+'Dar de alta','btn primary'))+notice()+
       `<div class="ad-segments" role="group" aria-label="Filtrar por estado">
       ${Object.keys(labels).map(k=>`<button type="button" data-ad="filter" data-key="${k}" aria-pressed="${k===filter}"><span>${labels[k]}</span><strong>${students.filter(s=>k==='all'||status(s)===k).length}</strong></button>`).join('')}</div>
@@ -120,7 +142,7 @@ export function startAdmin({node,owner,modal,modalBox,esc,active}){
       `<div class="ad-who"><strong>${esc(s.name)}</strong><br>${esc(s.email)}<br>${groupName(s.group)}</div>`;
     const help=adding?'El alumno deberá registrarse con este correo. Pídele que entre a su grupo y elija Crear perfil. El alta no envía correos.':
       moving?'Se cerrarán sus sesiones. Sus clases y el viaje pendiente quedan guardados en el grupo anterior. Conservará sus XP, monedas y compras.':
-      off?'Se cerrarán sus sesiones y se bloqueará el acceso al aula. Podrás reactivarlo con el mismo correo sin perder su avance.':
+      off?'Se cerrarán sus sesiones y se bloqueará el acceso a su perfil. El acceso compartido del grupo seguirá disponible. Podrás reactivarlo sin perder su avance.':
       'Podrá volver a entrar en su grupo. Las sesiones cerradas seguirán cerradas.';
     modalBox(title,`<form id="ad-editor" class="stack">${fields}
       ${adding||moving?`<div><label for="ad-dest">${moving?'Nuevo grupo':'Grupo'}</label><select id="ad-dest" name="group" required><option value="">Elige un grupo</option>${options(chosen,s?.group)}</select></div>`:''}
@@ -206,6 +228,7 @@ export function startAdmin({node,owner,modal,modalBox,esc,active}){
     const s=detail.student;
     node.innerHTML=button('list',svg('back')+'Volver a alumnos','textbtn')+notice()+
       intro(esc(s.name),esc(s.email)+(s.alias&&s.alias!==s.name?' · '+esc(s.alias):'')+' · '+groupName(s.group)+' '+badge(s),
+        button('activity',svg('activity')+'Actividad','btn solid')+
         button('move','Cambiar de grupo')+button(s.active?'suspend':'restore',s.active?'Dar de baja':'Reactivar',s.active?'btn ad-danger':'btn primary'))+
       (!s.registered?'<p class="ad-small">El alumno aún no ha abierto su cuenta.</p>':'')+
       `<div class="ad-tabs" role="group" aria-label="Secciones del alumno">${[['study','book','Clases'],['career','truck','Carrera'],['history','history','Historial']].map(([k,icon,t])=>`<button data-ad="tab" data-key="${k}" aria-pressed="${tab===k}">${svg(icon)}${t}</button>`).join('')}</div>
@@ -218,6 +241,7 @@ export function startAdmin({node,owner,modal,modalBox,esc,active}){
     const {ad,key}=b.dataset;
     message='';
     switch(ad){
+      case 'activity':activity();break;
       case 'list':void load();break;
       case 'detail':void load(students[Number(key)].email);break;
       case 'filter':filter=key;page=0;showList();break;
@@ -229,7 +253,8 @@ export function startAdmin({node,owner,modal,modalBox,esc,active}){
       case 'add':edit('add',course);break;
       case 'move':case 'suspend':case 'restore':edit(ad);break;
     }
-    if(['list','detail'].includes(ad))window.scrollTo(0,0);
+    if(['list','detail','activity'].includes(ad))window.scrollTo(0,0);
   };
-  void load();
+  if(location.hash==='#actividad')activity();
+  else void load();
 }

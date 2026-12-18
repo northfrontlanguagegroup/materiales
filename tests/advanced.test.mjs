@@ -9,6 +9,15 @@ const modules=new Map(['content','lab'].map(name=>{
   const path='/portal/advanced/'+name+'.js';
   return [path,readFileSync('.'+path,'utf8')];
 }));
+// Use the private test build when available. CI uses inert synthetic exercises.
+const study=process.env.NF_STUDY_DIR?JSON.parse(readFileSync(process.env.NF_STUDY_DIR+'/av.json','utf8')):Object.fromEntries(
+  Array.from({length:44},(_,i)=>{
+    const n=i+1,extra=n<29&&![3,4,5].includes(n);
+    const cards=Array.from({length:5},(_,j)=>['Ficha '+n+'.'+j,'Question '+n+'.'+j+'?','¿Pregunta '+n+'.'+j+'?','I see '+n+' boxes.','Veo '+n+' cajas.','Pista '+n+'.'+j]);
+    const exam=cards.flatMap(c=>[c[4]+' → I ___ '+n+' boxes.','Can you ___ it?','They ___ it.','We ___ them.'].map((p,k)=>[k===3?'Otro ejemplo':p,'see','seeing','seen','saw',c[5]]));
+    return [n,{extra,cards,exam}];
+  }));
+const group={id:'av',sessions:Object.entries(study).map(([n,study])=>({n:+n,study}))};
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
 try{
   const page=await browser.newPage({reducedMotion:'reduce'});
@@ -21,10 +30,11 @@ try{
     return route.abort();
   });
   await page.goto('https://advanced.invalid/');
-  const report=await page.evaluate(async()=>{
+  const report=await page.evaluate(async group=>{
     const {advancedPractice}=await import('/portal/advanced/lab.js');
-    const data=await import('/portal/advanced/content.js');
-    const {topics,cases,classCases,normalCases,normalClasses}=data;
+    const {buildAdvanced}=await import('/portal/advanced/content.js');
+    const {topics,cases,classCases,normalCases,normalClasses}=buildAdvanced(group);
+    const data={buildAdvanced,group};
     const lab=document.querySelector('#lab');
     const counts={checks:0,rounds:0,questions:0,standalone:0,interruptions:0,writing:0,hints:0,reviewed:0};
     const check=(ok,msg)=>{
@@ -63,6 +73,7 @@ try{
     };
     const input=()=>lab.querySelector('#ax-input');
     function assertQuestion(row){
+      check(lab.textContent.includes(row[8]),'Missing source label');
       check(lab.textContent.includes(row[0]),'Wrong prompt for selected track and difficulty: '+row[0]);
       check(lab.textContent.includes(row[1]),'Missing context');
       const options=[find('say0'),find('say1'),find('say2')];
@@ -123,11 +134,19 @@ try{
         counts.standalone++;
       }
     }
+    const sourceLessons=new Set([3,4,5,...Array.from({length:16},(_,i)=>i+29)]);
+    const sourceNumber=s=>Number(s.split(' ').at(-1));
+    check(normalClasses.every(r=>sourceLessons.has(sourceNumber(r[8])))&&new Set(normalClasses.map(r=>r[8])).size===19,'Missing a source lesson');
+    check(topics.every(t=>t.words.every(w=>sourceLessons.has(sourceNumber(w[6])))&&t.prompts.every(p=>sourceLessons.has(sourceNumber(p.source)))),'Missing vocabulary source');
+    check(!buildAdvanced({id:'av',sessions:group.sessions.filter(s=>s.n!==42)}),'A missing source must prevent play');
+    advancedPractice({lab,buildAdvanced,group:{id:'av',sessions:[]},onRelease:empty});
+    check(find('retry')&&find('exit'),'Learner must be able to recover when source is unavailable');
     check(topics.length===16&&topics.every(t=>t.words.length===18),'Expected 16 topics of 18 expressions');
     for(const rows of [cases,classCases,normalCases,normalClasses]){
       check(rows.length===48,'Wrong case count');
       for(const row of rows){
         check(row.length>=7&&new Set(row.slice(2,5)).size===3,'Invalid answer set');
+        check(sourceLessons.has(sourceNumber(row[8])),'Invalid source lesson');
         check(row[6]&&row[2].split(row[6]).length===2,'Writing target must occur exactly once');
         if(rows===normalCases||rows===normalClasses)check(!!row[7]?.trim(),'Missing Spanish hint');
       }
@@ -202,10 +221,11 @@ try{
     }
     // Migrate without discarding prior records, and finish even if every response is wrong.
     const legacy={queue:Array.from({length:41},(_,i)=>i+7),errors:[2],expert:true};
-    saved={advanced:{selected:'work',trip:structuredClone(legacy),best:38}};
+    saved={advanced:{words:{'food.1':2,'home.0':-1},selected:'work',trip:structuredClone(legacy),best:38}};
     load(true);
     hit('mixed');
     const ids=round('work').ids;
+    check(state.advanced.previousWords['food.1']===2&&!state.advanced.words['food.1'],'Old vocabulary was dropped or incorrectly reassigned');
     check(!state.advanced.hard&&ids[1]!==6&&ids[2]!==6,'Legacy progress or difficulty migration failed');
     for(const [i,k] of ids.entries()){
       if(i===5)hit('expert');
@@ -218,6 +238,9 @@ try{
     hit('redo'+ids[1]);answer(normalCases[ids[1]]);hit('next');
     hit('redo'+ids[7]);answer(cases[ids[7]]);hit('next');
     hit('life');hit('topic0');
+    check(lab.textContent.includes(topics[0].words[6][6]),'Missing vocabulary attribution');
+    hit('talk');check(lab.textContent.includes(topics[0].prompts[1].source),'Missing conversation attribution');
+    hit('model');check(lab.textContent.includes(topics[0].prompts[1].model),'Missing model');hit('back');
     check(find('level1').getAttribute('aria-pressed')==='true','Unexpected initial vocabulary level');
     hit('write');
     for(let i=0;i<6;i++){hit('skip');hit('next')}
@@ -247,7 +270,7 @@ try{
 
     release();
     return counts;
-  });
+  },group);
   assert.deepEqual(errors,[]);
   console.log(report);
 }finally{await browser.close()}

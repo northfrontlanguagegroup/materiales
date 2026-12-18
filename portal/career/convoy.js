@@ -1,70 +1,24 @@
-const convoyDeck=[
-  ["Your full name is Rosa Luna. What’s your last name?", "Luna.", "Rosa.", "Rosa Luna.", "«Last name» pide solo el apellido. «Full name» pide el nombre completo."],
-  ["You drive for Mesa Cargo and deliver to Pine Foods. Who’s your employer?", "Mesa Cargo.", "Pine Foods.", "Both companies.", "«Drive for» indica para quién trabajas. «Deliver to» indica a quién le entregas la carga."],
-  ["Pickup 81, trailer 18, door 8. Which number identifies the trailer?", "18.", "81.", "8.", "«Trailer» es el remolque. «Pickup» identifica la recolección y «door» señala el andén."],
-  ["The clerk asks, “How do you spell Reed?”", "R-E-E-D.", "It rhymes with need.", "It’s my last name.", "«Spell» significa deletrear. Di las letras una por una en lugar de explicar la pronunciación."],
-  ["You’re collecting tires today. What brings you here?", "I’m here to pick up tires.", "I’m here to drop off tires.", "I’m here to buy fuel.", "«Pick up» significa recoger. «Drop off» significa dejar o entregar algo."],
-  ["It’s your first visit. “Have you been here before?”", "No, I haven’t.", "Yes, I have.", "No, I won’t.", "Para responder a «Have you…?», usa «I have» o «I haven’t». Es tu primera visita."],
-  ["Your badge says Ben. Your name is Dan. Correct the mistake.", "It should say Dan.", "It should say Ben.", "Both names are correct.", "«It should say» sirve para indicar qué debería decir un documento o letrero."],
-  ["Born in Tulsa, raised in Austin, living in Dallas. Where’s home now?", "Dallas.", "Tulsa.", "Austin.", "«Born» indica dónde naciste y «raised» dónde creciste. «Living» indica dónde vives ahora."],
-  ["The clerk needs your signature. Please ___ at the bottom.", "sign", "print your name", "write the date", "«Sign» significa firmar. «Print your name» pide escribir tu nombre con letra de molde."],
-  ["You missed the clerk’s question. Ask to hear it again.", "Could you repeat that?", "Could you write it down?", "Could you spell your name?", "«Repeat» pide que lo digan otra vez. «Write it down» pide que lo anoten."],
+import {lessonExamples} from './curriculum.js?v=20261217career2';
 
-  ["Your appointment is at a quarter past eight. What time is that?", "8:15.", "8:45.", "7:45.", "«A quarter» son quince minutos. «Past eight» los suma a las ocho."],
-  ["Dispatch says, “Call me at ten to three.” When should you call?", "2:50.", "3:10.", "2:10.", "En la hora, «to» expresa los minutos que faltan para la siguiente hora."],
-  ["Your 2 p.m. appointment moved up one hour. When is it now?", "1 p.m.", "3 p.m.", "2 p.m.", "«Move up» adelanta la cita. Una hora antes de las dos es la una."],
-  ["They pushed your pickup back a day. It was Monday. Now it’s ___.", "Tuesday", "Sunday", "Monday", "«Push back» significa aplazar. Un día después del lunes es martes."],
-  ["“We open at six.” Ask whether they mean morning or evening.", "Is that a.m. or p.m.?", "How long are you open?", "Which days are you open?", "«A.m.» indica la mañana y «p.m.» la tarde o noche en este ejemplo."],
-  ["The office is closed from noon until one. When does it reopen?", "At 1 p.m.", "At noon.", "At 1 a.m.", "«Until» señala cuándo termina el cierre. «Noon» significa mediodía, así que reabren a la una de la tarde."],
-  ["You arrived at 9:10 for a 9:30 appointment. Were you late?", "No, twenty minutes early.", "Yes, twenty minutes late.", "No, exactly on time.", "«Early» indica que llegaste antes de la hora acordada. «Late» indica que llegaste después."],
-  ["You expect to arrive at seven. Dispatch asks for your ETA.", "Around seven.", "I left at six.", "I’ve waited an hour.", "«ETA» es la hora estimada de llegada. «Around» indica que la hora es aproximada."],
-  ["The message says “by Friday.” Is Thursday too early?", "No, Thursday works.", "Yes, Friday only.", "Yes, wait until Saturday.", "«By Friday» significa a más tardar el viernes. También puedes hacerlo antes."],
-  ["“Can you make it by three?” Your earliest arrival is four.", "No, four is the earliest.", "Yes, I’ll arrive by three.", "I can get there before three.", "«Make it by» pregunta si lograrás llegar a tiempo. «Earliest» marca la hora más temprana posible."],
+// Every classmate gets the same five prompts and options, independent of the
+// order of their own lessons, profile, device or progress. The 24 examples
+// rotate through three modes before a question repeats.
+export function weeklyQuestions(groupKey,week){
+  const deck=lessonExamples(groupKey);
+  return Array.from({length:5},(_,i)=>{
+    const position=week*5+i,index=position%deck.length;
+    const mode=(index+Math.floor(position/deck.length))%3;
+    const {source,en,es,prompt,term,gloss}=deck[index];
+    const key=['es','en','gap'][mode];
+    const choices=[0,7,17].map(offset=>deck[(index+offset)%deck.length][key]);
+    return {source,choices,
+      prompt:[en,es,prompt][mode],
+      instruction:['Elige el significado en español.','Elige la frase en inglés.','Completa la frase con este significado. '+es][mode],
+      tip:'En «'+en+'», «'+term+'» significa «'+gloss+'».',
+      lang:mode===1?'es':'en',answerLang:mode===0?'es':'en'};
+  });
+}
 
-  ["Dispatch says, “Use Gate B instead of Gate A.” Which gate?", "Gate B.", "Gate A.", "Either gate.", "«Instead of» significa en lugar de. Lo que aparece después de esa expresión se sustituye."],
-  ["The dock changed from 12 to 20. Gate 8 stayed the same. Confirm both.", "Gate 8, Dock 20.", "Gate 8, Dock 12.", "Gate 20, Dock 8.", "«From… to…» muestra el cambio de andén. «Stayed the same» indica que la entrada sigue igual."],
-  ["You’re delivering boxes. Which department accepts incoming goods?", "Receiving.", "Shipping.", "Billing.", "«Receiving» recibe mercancía, «shipping» gestiona los envíos y «billing» se encarga de la facturación."],
-  ["They ordered twelve crates and received ten. How many are missing?", "We’re two crates short.", "We have two extra crates.", "We’re ten crates short.", "«Two crates short» significa que faltan dos cajas. «Extra» indica que sobran."],
-  ["The receiver says, “We haven’t unloaded you yet.” What’s still pending?", "Taking the freight off.", "Putting the freight on.", "Booking the pickup.", "«Unload» significa descargar. Al final de una frase negativa, «yet» indica que algo sigue pendiente."],
-  ["“Keep the original and leave us a copy.” What do you hand over?", "A copy.", "The original.", "Both documents.", "«Hand over» significa entregar. «Keep» indica qué documento debes conservar."],
-  ["Dispatch wants you to call back once you’re empty. When is that?", "After they unload the trailer.", "Before they start unloading.", "While they load the trailer.", "«Once» aquí significa en cuanto. «Empty» describe el remolque cuando ya está vacío."],
-  ["The boxes arrived wet. How do you report their condition?", "The cartons are wet.", "The cartons are missing.", "The cartons are dry.", "«Condition» pregunta por el estado de la mercancía. «Wet» significa mojado y «dry» significa seco."],
-  ["The clerk says, “You’re next in line.” Who goes after the current driver?", "I do.", "The driver behind me.", "The driver two spots back.", "«Next in line» significa que te toca en cuanto termine la persona que está siendo atendida."],
-  ["“The order is ready except for the chairs.” What’s missing?", "The chairs.", "Everything but the chairs.", "The entire order.", "«Except for» introduce la excepción. El resto del pedido ya está listo."],
-
-  ["A rock cracked the glass in front of you. Which part?", "The windshield.", "The side window.", "The rearview mirror.", "«Windshield» es el parabrisas. «Side window» es la ventanilla lateral de la cabina."],
-  ["“One headlight is out.” What does “out” mean here?", "It isn’t working.", "It’s too bright.", "It points too high.", "Al hablar de luces, «is out» indica que una luz no enciende."],
-  ["You can’t lower the side window. It won’t ___.", "roll down", "roll up", "lock", "«Roll down» significa bajar la ventanilla. «Roll up» significa subirla."],
-  ["The door closes but won’t stay shut. Which part holds it closed?", "The latch.", "The hinge.", "The step.", "«Latch» es el pestillo que mantiene cerrada la puerta. «Hinge» es la bisagra."],
-  ["The mechanic asks, “When did the noise start?”", "Yesterday afternoon.", "Near the engine.", "It sounds like a whistle.", "«When» pide el momento. Para la ubicación usa «where» y para describir un sonido, «what does it sound like?»."],
-  ["Which part wipes rain off the windshield?", "A wiper.", "A visor.", "A mirror.", "«Wipe» significa limpiar pasando algo sobre una superficie. «Wiper» es el limpiaparabrisas."],
-  ["The metal edge of the wheel is scratched. The rubber is fine. What’s scratched?", "The rim.", "The tire.", "The mud flap.", "«Rim» es el rin de metal. «Tire» es la llanta de hule."],
-  ["The heater cuts out sometimes. How often does it stop?", "From time to time.", "It never stops.", "It never starts.", "«Cut out» significa dejar de funcionar de repente. «Sometimes» indica que sucede de vez en cuando."],
-  ["The shop replaced the mirror yesterday. Has the work been done?", "Yes, they installed another mirror.", "No, they only ordered it.", "No, they just checked it.", "«Replaced» significa que cambiaron la pieza. «Ordered» indicaría que solamente la pidieron."],
-  ["You notice water dripping from the roof. Report what you see.", "The roof is leaking.", "The door is stuck.", "The roof is dented.", "«Leaking» indica una filtración. «Dented» describe una abolladura y «stuck» significa atorado."],
-
-  ["“Pass me the whisk.” What is the cook asking for?", "A tool for beating eggs.", "A pan for frying eggs.", "A board for chopping onions.", "«Whisk» es un batidor de globo. «Beat the eggs» significa batir los huevos."],
-  ["Keep the soup just below boiling. Let it ___.", "simmer", "freeze", "boil over", "«Simmer» significa cocinar a fuego lento. «Boil over» describe un líquido que hierve y se derrama."],
-  ["The keys are on the nightstand. Where should you look?", "Beside the bed.", "Under the kitchen sink.", "Inside the oven.", "«Nightstand» es el buró o mesita de noche que suele estar junto a la cama."],
-  ["“Can you set the table?” What are you being asked to do?", "Put out plates and forks.", "Move the table outside.", "Clear away the dirty plates.", "«Set the table» significa poner la mesa. «Clear the table» significa recogerla después de comer."],
-  ["The game ended in a tie. Who won?", "Neither team.", "The home team.", "The visiting team.", "«A tie» es un empate. «Neither team» significa ninguno de los dos equipos."],
-  ["Your brother has a daughter. She’s your ___.", "niece", "nephew", "cousin", "«Niece» significa sobrina. «Nephew» es sobrino y «cousin» puede significar primo o prima."],
-  ["The cashier asks, “Would you like a receipt?” What are they offering?", "Proof of payment.", "A discount.", "A refund.", "«Receipt» es el comprobante de pago. «Refund» es un reembolso y «discount» significa descuento."],
-  ["The hotel says breakfast is included. What does that mean?", "It’s part of the room rate.", "It costs extra.", "Breakfast isn’t available.", "«Included» indica que el desayuno ya forma parte de la tarifa del cuarto."],
-  ["The city council postponed the meeting. What happened?", "They moved it to a later date.", "They held it early.", "They canceled it for good.", "«Postpone» significa posponer. «Cancel for good» significa cancelar definitivamente."],
-  ["“The choir is rehearsing at church.” What are the singers doing?", "Practicing songs.", "Giving a speech.", "Selling tickets.", "«Choir» es un coro. «Rehearse» significa ensayar antes de una presentación."],
-
-  ["I’ve worked for this company ___ 2021.", "since", "for", "during", "«Since» introduce el momento en que empezó algo. «For» introduce cuánto tiempo ha durado."],
-  ["We’ve been waiting here ___ two hours.", "for", "since", "by", "«Two hours» expresa duración. Usa «for» para decir cuánto tiempo llevas esperando."],
-  ["This route is ten miles ___ than the other one.", "shorter", "shortest", "short", "«Than» señala una comparación entre dos rutas. El comparativo de «short» es «shorter»."],
-  ["“Did you ___ the office yesterday?”", "call", "called", "calling", "«Did» ya marca el pasado. Después de ese auxiliar se usa el verbo en su forma base."],
-  ["The dispatcher usually ___ me before lunch.", "calls", "call", "calling", "«Usually» señala una rutina. Con un sujeto singular como «the dispatcher», «call» se convierte en «calls»."],
-  ["I was checking the paperwork when the phone ___.", "rang", "ring", "ringing", "«Was checking» describe la acción en curso. «Rang» es el pasado de «ring» y señala la interrupción."],
-  ["These keys belong to Maria. They’re ___.", "hers", "her", "she", "«Hers» significa de ella y sustituye al sustantivo. «Her» necesita un sustantivo en «her keys»."],
-  ["If I had a bigger kitchen, I ___ cook more often.", "would", "will", "am", "Para imaginar una situación diferente en el presente, combina «if I had» con «would» y el verbo."],
-  ["There isn’t ___ room in the cab for another bag.", "enough", "many", "a few", "«Room» aquí significa espacio y es incontable. «Enough room» significa suficiente espacio."],
-  ["The driver ___ already left when I arrived yesterday.", "had", "has", "is", "«Had already left» expresa que la salida ocurrió antes de otra acción pasada, en este caso mi llegada."]
-];
 function startConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile,groupKey,level,mastery,stamps,demo,garageParts,garageChoice,modelName,truckSVG}){
   // Cards are voluntary snapshots, not trusted scores or payment instructions.
   // They contain only enumerated equipment, a random public call sign and game stats.
@@ -72,8 +26,11 @@ function startConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile,g
   const names=['Águila','Lince','Tornado','Halcón','Puma','Pantera','Bisonte','Rayo','Cometa','Toro','Cóndor','Fénix','Coyote','Jaguar','Lobo','Correcaminos'];
   const group=['individual','g2','g3','g4','av'].indexOf(groupKey)+(demo?10:0);
   const size=5;
-  const date=new Date();
-  const monday=Date.UTC(date.getFullYear(),date.getMonth(),date.getDate()-(date.getDay()+6)%7);
+  // Start at the same Monday in Matamoros, including while drivers travel.
+  const parts=new Intl.DateTimeFormat('en-US',{timeZone:'America/Matamoros',year:'numeric',month:'numeric',day:'numeric'}).formatToParts(new Date());
+  const local=type=>Number(parts.find(p=>p.type===type).value);
+  const date=Date.UTC(local('year'),local('month')-1,local('day'));
+  const monday=date-(new Date(date).getUTCDay()+6)%7*86400000;
   const week=Math.floor(monday/604800000);
   const fmt=offset=>new Date(monday+offset*86400000).toLocaleDateString('es-MX',{day:'numeric',month:'short',timeZone:'UTC'});
   const dates=fmt(0)+' – '+fmt(6);
@@ -85,11 +42,10 @@ function startConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile,g
   const validAnswer=n=>Number.isInteger(n)&&n>=0&&n<=2;
   if(club.entry?.week!==week||!Array.isArray(club.entry.picks)||club.entry.picks.length>size||!club.entry.picks.every(validAnswer))club.entry={week,picks:[]};
   const picks=club.entry.picks;
-  // Rotate through all six subjects over twelve weeks; each challenge uses five.
-  const cases=Array.from({length:size},(_,n)=>{
-    const pos=(week*size+n)%60;
-    return convoyDeck[(pos%6)*10+Math.floor(pos/6)];
-  });
+  // Older snapshots saved only correct/incorrect option indexes. Preserve
+  // earned points, but don't label old picks as answers to these questions.
+  if(!Number.isInteger(club.entry.previous))club.entry.previous=picks.length;
+  const cases=weeklyQuestions(groupKey,week);
   const score=()=>picks.filter(n=>n===0).length;
   const my=()=>({id:club.id,week,level:Math.min(255,level()),stamps,mastery,score:picks.length===size?score():null,
     parts:Object.fromEntries(keys.map(k=>[k,garageChoice(c,k)]))});
@@ -236,21 +192,21 @@ function startConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile,g
   function contest(){
     const i=picks.length;
     if(i>=size)return results();
-    const [prompt,...row]=cases[i];
+    const {prompt,choices,source,tip,lang,answerLang,instruction}=cases[i];
     const arrangements=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
     const order=arrangements[[...prompt].reduce((n,ch)=>(n*17+ch.charCodeAt(0))%65521,week)%6];
     let locked=false;
     show(`<div class="cr-row">${back()}<b class="pt-chip">Pregunta ${i+1} de 5</b></div>
-      <section class="cv-card cv-solo">${progress(i,size)}<span class="eyebrow">Reto semanal · Sin reloj</span>
-      <h1 lang="en">${esc(prompt)}</h1>
-      <div class="cv-answers">${order.map((n,j)=>action('cv-pick'+j,`<b>${'ABC'[j]}</b><span lang="en">${esc(row[n])}</span>`,'pt-choice')).join('')}</div>
+      <section class="cv-card cv-solo">${progress(i,size)}<span class="eyebrow">${esc(source)}</span>
+      <h1 lang="${lang}">${esc(prompt)}</h1><p>${esc(instruction)}</p>
+      <div class="cv-answers">${order.map((n,j)=>action('cv-pick'+j,`<b>${'ABC'[j]}</b><span lang="${answerLang}">${esc(choices[n])}</span>`,'pt-choice')).join('')}</div>
       <small>Cuenta tu primera respuesta. Puedes salir y continuar esta semana.</small></section>`,id=>{
       if(id==='cv-next'&&locked)return contest();
       if(locked||!/^cv-pick[012]$/.test(id))return;
       locked=true;
       const chosen=order[+id.slice(-1)];picks.push(chosen);persist();
       const box=find('.cv-answers');
-      box.innerHTML=`<div class="pt-verdict ${chosen?'pt-mistake':''}" role="status"><h2>${chosen?'Así se dice':'¡Correcto!'}</h2><b lang="en">${esc(row[0])}</b><p>${esc(row[3])}</p></div>
+      box.innerHTML=`<div class="pt-verdict ${chosen?'pt-mistake':''}" role="status"><h2>${chosen?'Así se dice':'¡Correcto!'}</h2><b lang="${answerLang}">${esc(choices[0])}</b><p>${esc(tip)}</p></div>
         ${action('cv-next',i===4?'Ver resultado':'Siguiente',primary)}`;
       find('[data-cr="cv-next"]').focus();
     });
@@ -260,8 +216,13 @@ function startConvoy({c,frame,find,action,esc,icon,progress,toast,save,profile,g
     show(`${back()}<section class="cv-card cv-solo"><span class="eyebrow">Reto de la semana · ${dates}</span><h1>${score()} de ${size} aciertos</h1>
       <p>Tu marca está guardada. Puedes compartirla con tu grupo. El lunes habrá un reto nuevo.</p>
       <div class="actions">${action('cv-share','Compartir mi marca',primary)}${action('cv-home','Ver clasificación')}</div>
-      <h2>Repaso de respuestas</h2>${cases.map(([question,answer,b,d,tip],i)=>`<details><summary>${picks[i]?'Repasar':'✓'} · <span lang="en">${esc(question)}</span></summary>
-        ${picks[i]?`<p>Elegiste <span lang="en">${esc([answer,b,d][picks[i]])}</span></p>`:''}<b lang="en">${esc(answer)}</b><p>${esc(tip)}</p></details>`).join('')}</section>`);
+      <h2>Repaso de respuestas</h2>${cases.map(({prompt,choices,tip,source,lang,answerLang},i)=>{
+        if(i<club.entry.previous)return `<details><summary>Pregunta ${i+1} · ${picks[i]?'Para repasar':'✓ Correcta'}</summary><p>Reto anterior. Conservamos tu puntuación de esta semana.</p></details>`;
+        return `<details><summary>${picks[i]?'Repasar':'✓'} · <span lang="${lang}">${esc(prompt)}</span></summary>
+          <p class="small">${esc(source)}</p>
+          ${picks[i]?`<p>Elegiste <span lang="${answerLang}">${esc(choices[picks[i]])}</span></p>`:''}
+          <b lang="${answerLang}">${esc(choices[0])}</b><p>${esc(tip)}</p></details>`;
+      }).join('')}</section>`);
   }
   home();
 }

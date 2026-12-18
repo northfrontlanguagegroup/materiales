@@ -10,6 +10,7 @@ const possibleScores=new Set(Array.from({length:16},(_,i)=>pointsFor(i)));
 function assessment(score,session){
   if(!dictionary(score)||'student' in score||'temporary' in score)return null;
   const {attempts,best,last}=score;
+  if(session.previous&&session.previous.edition===last?.edition)session=session.previous;
   if(!Number.isInteger(attempts)||attempts<1||attempts>3||!possibleScores.has(best)||
      last?.practice!==false||!session.edition||last.edition!==session.edition||
      !Array.isArray(session.quiz)||!Array.isArray(last.answers)||last.answers.length!==15)return null;

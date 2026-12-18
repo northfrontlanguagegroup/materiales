@@ -50,6 +50,7 @@ const email='driver@example.invalid', teacher='teacher@example.invalid', pass='s
 const alias='Operador 32',secretNote='Práctica privada de ejemplo';
 const passwords=new Map(), mailbox=new Map(), sessions=new Map(), errors=[], rejections=[];
 const rpc={
+  nf_activity:['p_action','p_input'],
   nf_admin:['p_action','p_input'], nf_classroom:[], nf_profile:['p_action','p_revision','p_alias','p_badge'],
   nf_open:['p_alias','p_group','p_remember'], nf_close:[], career_step:['p_revision','p_action'], nf_save:['p_revision','p_data']
 };
@@ -163,7 +164,7 @@ async function handle(route,live){
       await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(claims)]);
       return (await tx.query('select public.'+name+'('+args+') as value',values)).rows[0].value;
     });
-    if(name==='nf_admin')assert.ok(!JSON.stringify(result).includes(secretNote),'Private notes in roster');
+    if(name==='nf_admin'||name==='nf_activity')assert.ok(!JSON.stringify(result).includes(secretNote),'Private notes in a teacher report');
     return name==='nf_close'?empty():reply(result);
   }catch(e){
     if(!e.message.startsWith('NF_'))throw e;
@@ -194,7 +195,7 @@ async function device(width,suffix='',mode={live:true}){
 async function fits(p,label){
   await p.evaluate(()=>document.fonts.ready);
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1&&
-    [...document.querySelectorAll('dialog[open],#cloudForm,#nf-admin .ad-sheet')].every(n=>n.scrollWidth<=n.clientWidth+1)),
+    [...document.querySelectorAll('dialog[open],#cloudForm,#nf-admin .ad-sheet,#nf-activity,#nf-activity .ad-board')].every(n=>n.scrollWidth<=n.clientWidth+1)),
     'Overflow in '+label);
   if(process.env.NF_QA_DIR)await p.screenshot({path:join(process.env.NF_QA_DIR,'live-'+label+'.png')});
 }
@@ -225,6 +226,54 @@ async function logout(p){
   await p.click('header [data-act=exit]');
   await p.locator('#cloudEntry').waitFor();
   assert.equal(await p.locator('#list,#nf-admin').count(),0);
+}
+async function activityReport(p){
+  const wait=()=>p.waitForSelector('#av-report:not([hidden])');
+  await p.click('[data-ad=activity]');
+  await wait();
+  assert.equal(new URL(p.url()).hash,'#actividad');
+  assert.equal(await p.inputValue('#av-student'),email);
+  const timeline=p.locator('#av-events');
+  assert.match(await timeline.innerText(),/Entró al aula/);
+  assert.match(await timeline.innerText(),/Abrió una sesión/);
+  assert.match(await timeline.innerText(),/Sesión 2/);
+  assert.ok(await timeline.locator('time[datetime]').count()>0);
+  await p.click('[data-ad=list]');
+  await p.click('[data-ad=activity]');
+  await wait();
+  assert.equal(await p.inputValue('#av-student'),'');
+  await fits(p,'activity');
+  await p.click('[data-av=groups]');
+  await p.click('[data-av=group][data-key=g3]');
+  await wait();
+  assert.equal(await p.inputValue('#av-group'),'g3');
+  await p.selectOption('#av-rank','seconds');
+  await p.click('[data-av=alerts]');
+  await p.selectOption('#av-days','3');
+  assert.equal(await p.locator('#av-count').textContent(),'0');
+  await p.click('[data-av=students]');
+  await p.selectOption('#av-period','custom');
+  await p.fill('#av-from','2020-01-01');
+  await p.fill('#av-to','2020-04-02');
+  await p.click('#av-apply');
+  assert.match(await p.locator('#av-validation').innerText(),/92 días/);
+  await p.selectOption('#av-period','today');
+  await wait();
+  assert.equal(await p.inputValue('#av-rank'),'seconds');
+  await p.setViewportSize({width:320,height:850});
+  await fits(p,'activity-mobile');
+  await p.click('[data-av=student]');
+  await wait();
+  assert.equal(await p.inputValue('#av-student'),email);
+  await fits(p,'activity-student');
+  await p.click('#av-live');
+  await p.click('#av-refresh');
+  await p.waitForSelector('#nf-activity:not([aria-busy])');
+  assert.match(await p.locator('#av-status').innerText(),/pausa/);
+  await p.click('#av-profile');
+  await p.waitForSelector('[data-ad=suspend]');
+  assert.equal(new URL(p.url()).hash,'#alumnos');
+  await p.setViewportSize({width:1366,height:850});
 }
 async function oldProfile(){
   // A browser used before the change can still open the same local profile.
@@ -289,6 +338,8 @@ try{
   const {id}=await student(email);
   assert.ok((await one("select 1 from public.student_profiles where user_id=$1 and group_code='g3'",[id])));
   await a.click(star);
+  const lessonTracked=a.waitForResponse(r=>r.url().endsWith('/rpc/nf_activity')&&r.request().method()==='POST'&&
+    r.request().postDataJSON().p_input?.items?.some(item=>item.kind==='lesson'));
   await a.click(row);
   await a.click('[data-act=tab][data-value=books]');
   await a.locator('#pane a[href$="/mockbook/view"]').waitFor();
@@ -297,6 +348,7 @@ try{
   await a.fill('#notes',secretNote);
   await a.click('[data-act=saveNotes]');
   await saved(a);
+  assert.ok((await lessonTracked).ok());
   const snapshot=await one('select data from private.nf_notebooks where student=$1',[id]);
   assert.equal(snapshot.data.positions.g32.tab,'books');
   assert.equal(snapshot.data.notes.g32,secretNote);
@@ -342,6 +394,7 @@ try{
   await admin.getByText(alias,{exact:true}).first().waitFor();
   await admin.locator('.ad-lesson').filter({hasText:'Estudiada'}).waitFor();
   await fits(admin,'teacher');
+  await activityReport(admin);
   await action('suspend').click();
   await confirm('Baja registrada');
   await b.click(star);
@@ -361,6 +414,13 @@ try{
   await admin.click('[data-act=adminHome]');
   await admin.locator('[data-act=admin]').waitFor();
   await logout(admin);
+  const direct=await device(390,'#actividad');
+  await login(direct,teacher,pass);
+  await direct.waitForSelector('#av-report:not([hidden])');
+  assert.equal(await direct.inputValue('#av-student'),'');
+  await logout(direct);
+  assert.equal(await direct.locator('#nf-activity').count(),0);
+  await direct.context().close();
   await enter(b,'individual');
   await b.click(profile);
   await b.locator('#profileForm').waitFor();

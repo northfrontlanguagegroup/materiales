@@ -1,6 +1,7 @@
 // Run as for tests/cloud-portal.test.mjs. No external requests, mail, API keys
 // or live accounts. Chromium runs the app and SDK. Postgres runs the migrations.
 // Only the school catalogue, HTTP transport, mailbox and identity service are fake.
+// With private NF_PRACTICE_DIR and NF_CAREER_FIXTURE, also grade the first stop.
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {readFileSync, readdirSync} from 'node:fs';
@@ -27,14 +28,16 @@ const fixture=`<!doctype html><html lang="es" data-nf-pilot><head><meta charset=
 // Keep the test project URL and all identity/network fixtures in both modes.
 const bundle=process.env.NF_PILOT_DIST||'';
 const html=bundle?readFileSync(join(bundle,'index.html'),'utf8'):fixture;
+assert.ok(html.includes('./portal/estudio.js'),'The classroom must load the current client');
 if(bundle){
   assert.ok(html.includes('data-nf-pilot')&&!/drive[.]google|clave:|wa[.]me/.test(html));
-  assert.ok(!readFileSync(join(bundle,'portal/aula.js'),'utf8').includes('script.google.com/macros/s/'));
+  assert.ok(!readFileSync(join(bundle,'portal/estudio.js'),'utf8').includes('script.google.com/macros/s/'));
   assert.ok(readFileSync(join(bundle,'portal/cloud/supabase.js')).equals(sdkBody));
 }
 const files=new Map([[base,{contentType:'text/html',body:html}]]);
-for(const dir of ['portal','portal/cloud','portal/career','portal/advanced']){
+for(const dir of ['portal','portal/cloud','portal/career','portal/advanced','portal/study']){
   for(const file of readdirSync(join(bundle,dir))){
+    if(dir==='portal'&&file.endsWith('.js')&&!['estudio.js','exam-status.js'].includes(file))continue;
     const contentType=({js:'text/javascript',css:'text/css',woff:'font/woff'})[file.split('.').at(-1)];
     if(contentType)files.set(base+dir+'/'+file,{contentType,body:readFileSync(join(bundle,dir,file))});
   }
@@ -42,6 +45,9 @@ for(const dir of ['portal','portal/cloud','portal/career','portal/advanced']){
 files.set(base+'portal/cloud/config.js',{contentType:'text/javascript',
   body:`export const config={url:'${project}',publishableKey:'sb_publishable_synthetic'};`});
 const db=await createTestDatabase();
+const practice=process.env.NF_PRACTICE_DIR?
+  JSON.parse(readFileSync(join(process.env.NF_PRACTICE_DIR,'g3.json'),'utf8')):undefined;
+const grade=!!(practice&&process.env.NF_CAREER_FIXTURE);
 const one=async(sql,params=[])=>(await db.query(sql,params)).rows[0];
 const fetchStudent=email=>one('select id,email,email_confirmed_at,raw_user_meta_data as user_metadata from auth.users where email=$1',[email]);
 const passwords=new Map(), links=new Map(), sessions=new Map(), errors=[];
@@ -147,6 +153,7 @@ async function device(width){
 }
 const entry='#cloudEntry', submit='#cloudForm [type=submit]', star='#list [data-act=star][data-value="2"]';
 const open=page=>page.locator(star).waitFor({state:'visible'});
+const leaveUnavailableGame=page=>page.click('#nf-practice-retry [data-act=labExit]');
 const email='ruta17@example.invalid', peer='ruta28@example.invalid';
 const original='pretend-only-17', updated='pretend-new-17';
 async function register(page,address){
@@ -171,7 +178,7 @@ async function logout(page){
   assert.equal(sessions.size,0);
 }
 try{
-  const materials={group:{id:'g3',nombre:'Prueba',nivel:'Inicial',grabaciones:[
+  const materials={practice,group:{id:'g3',nombre:'Prueba',nivel:'Inicial',grabaciones:[
     {n:2,t:'Routes',f:'2 enero 2026',u:'https://drive.google.com/file/d/demo2/view'}]},exams:{},books:{}};
   await db.query("insert into private.nf_classrooms(group_code,materials) values('g3',$1)",[JSON.stringify(materials)]);
   const {adminFlow}=await import('./cloud-admin-flow.mjs');
@@ -201,11 +208,22 @@ try{
   await a.click(star);
   await saved;
   await a.click('[data-act=career]');
-  await a.click('[data-cr=route-0]');
-  await a.getByText('Gate 3, Dock 14.',{exact:true}).click();
-  await a.locator('[data-cr=next]').waitFor();
-  await a.click('[data-cr=back]');
-  await a.click('[data-cr=back]');
+  if(practice){
+    await a.click('[data-cr=route-0]');
+    if(grade){
+      const {answer}=await one("select answer from private.nf_cards where deck='guide:g3' and card='radio0'");
+      await a.getByText(answer,{exact:true}).click();
+      await a.locator('[data-cr=next]').waitFor();
+    }else{
+      console.log('SKIP first stop grading in cloud-devices (requires private NF_CAREER_FIXTURE)');
+      await a.locator('[data-cr=say0]').waitFor();
+    }
+    await a.click('[data-cr=back]');
+    await a.click('[data-cr=back]');
+  }else{
+    console.log('SKIP trip in cloud-devices (requires private NF_PRACTICE_DIR)');
+    await leaveUnavailableGame(a);
+  }
   await logout(a);
   await a.context().close();
 
@@ -235,23 +253,38 @@ try{
   assert.equal(await b.getAttribute('.avatar circle','fill'),'#7d402b');
   assert.equal(await b.getAttribute(star,'aria-pressed'),'true');
   await b.click('[data-act=career]');
-  await b.locator('[data-cr=resume]').waitFor();
-  assert.match(await b.innerText('#lab'),/1 de 5 paradas/);
-  await b.click('[data-cr=back]');
+  if(practice){
+    await b.locator('[data-cr=resume]').waitFor();
+    assert.match(await b.innerText('#lab'),grade?/1 de 5 paradas/:/0 de 5 paradas/);
+    await b.click('[data-cr=back]');
+  }else{
+    await leaveUnavailableGame(b);
+    // Keep the admin history checks running with a previously started trip.
+    const queue=['radio0','dot0','dot5','dot4','dock0'].map(id=>({id}));
+    const claims=[...sessions.values()].find(s=>s.sub===id);
+    await db.transaction(async tx=>{
+      await tx.exec('set local role authenticated');
+      await tx.query("select set_config('request.jwt.claims',$1,true)",[JSON.stringify(claims)]);
+      await tx.query('select public.career_step(0,$1::jsonb)',[JSON.stringify({type:'start',route:0,queue})]);
+    });
+  }
   await logout(b);
 
+  // A class without practice must not reuse the previous student's material.
+  await db.exec("update private.nf_classrooms set materials=materials-'practice' where group_code='g3'");
   await register(b,peer);
   assert.match(await b.innerText('header [data-act=profile]'),/Ruta17/);
   assert.notEqual((await fetchStudent(peer)).id,id);
   assert.equal(await b.getAttribute(star,'aria-pressed'),'false');
   await b.click('[data-act=career]');
-  await b.locator('[data-cr=route-0]').waitFor();
+  await b.locator('#nf-practice-retry').waitFor();
   assert.equal(await b.locator('[data-cr=resume]').count(),0);
-  await b.click('[data-cr=back]');
+  assert.equal(await b.locator('[data-cr=route-0]').count(),0);
+  await leaveUnavailableGame(b);
   await logout(b);
   await adminFlow(adminTools);
   assert.deepEqual(errors,[]);
-  console.log('PASS two devices, PKCE signup and reset, Dallas and bookmark restored after sign-out, distinct accounts with the same nickname (local PostgreSQL, simulated email/Auth).');
+  console.log('PASS two devices, PKCE signup and reset, '+(practice?'Dallas and ':'')+'bookmark restored after sign-out, no stale practice, distinct accounts with the same nickname (local PostgreSQL, simulated email/Auth).');
 }catch(error){
   console.error({errors,calls});
   throw error;

@@ -16,7 +16,7 @@ const auth=readFileSync('portal/cloud/auth.js','utf8');
 if(!auth.includes(integrity))throw Error('Unexpected SDK build');
 const dest=join(output,'portal');
 mkdirSync(dest,{recursive:true});
-for(const file of ['aula.js','aula.css','exam-status.js','DMSans_400Regular.woff','DMSans_700Bold.woff','BarlowCondensed_700Bold.woff','Barlow-OFL.txt','DMSans-OFL.txt',
+for(const file of ['study/pdf.js','aula.css','exam-status.js','DMSans_400Regular.woff','DMSans_700Bold.woff','BarlowCondensed_700Bold.woff','Barlow-OFL.txt','DMSans-OFL.txt',
  'cloud','career','advanced'])cpSync('portal/'+file,join(dest,file),{recursive:true,
  filter:name=>!name.includes('/node_modules/')&&!name.endsWith('.map')});
 writeFileSync(join(dest,'cloud/supabase.js'),sdk);
@@ -24,8 +24,8 @@ cpSync(join(sdkDir,'../LICENSE'),join(dest,'cloud/supabase-LICENSE.txt'));
 writeFileSync(join(dest,'cloud/auth.js'),auth.replace(/const sdkUrl='https:\/\/cdn\.jsdelivr\.net\/[^']+';/,
  "const sdkUrl=new URL('./supabase.js',import.meta.url).href;"));
 // The legacy optional local recovery service is intentionally unused on the pilot.
-const main=readFileSync('portal/aula.js','utf8').replace(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/g,'');
-writeFileSync(join(dest,'aula.js'),main);
+const main=readFileSync('portal/estudio.js','utf8').replace(/https:\/\/script\.google\.com\/macros\/s\/[a-zA-Z0-9_-]+\/exec/g,'');
+writeFileSync(join(dest,'estudio.js'),main);
 const html=`<!doctype html>
 <html lang="es-MX" data-nf-pilot>
 <head>
@@ -37,7 +37,7 @@ const html=`<!doctype html>
 <style>body{background-image:url("${photo}")}</style>
 <link id="nf-style" rel="stylesheet" href="./portal/aula.css">
 <script>window.activo=-1;window.GRUPOS=[];window.LIBROS={};window.EXAMENES={};</script>
-<script defer src="./portal/aula.js"></script>
+<script defer src="./portal/estudio.js"></script>
 <script defer src="./portal/exam-status.js"></script>
 </head>
 <body><main><h1>NorthFront</h1><p>Abriendo el aula privada…</p><noscript>Activa JavaScript para entrar al aula.</noscript></main></body>

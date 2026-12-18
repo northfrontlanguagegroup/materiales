@@ -1,12 +1,14 @@
 // Disposable local PostgreSQL only. No network, project keys or live database.
 // npm install --prefix /tmp/northfront-db --ignore-scripts --no-audit --no-fund @electric-sql/pglite@0.6.3
 // PGLITE_DIR=/tmp/northfront-db node tests/cloud-run.mjs [tests/cloud-career.sql ...]
+// Optional: point NF_CAREER_FIXTURE at trusted local SQL outside the repository.
 import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const careerFixture = process.env.NF_CAREER_FIXTURE;
 const from = createRequire(process.env.PGLITE_DIR
   ? join(resolve(process.env.PGLITE_DIR), 'package.json') : import.meta.url);
 const { PGlite } = from('@electric-sql/pglite');
@@ -73,6 +75,16 @@ export async function createTestDatabase() {
       .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
     if (!files.length) throw new Error('No SQL migrations found');
     for (const file of files) await executeFile(db, 'supabase/migrations/' + file);
+    if (careerFixture) {
+      // Never include the private fixture's path, SQL or values in the test output.
+      try {
+        const sql = await readFile(careerFixture, 'utf8');
+        if (!sql.trim()) throw new Error();
+        await db.exec(sql);
+      } catch {
+        throw new Error('Could not load private NF_CAREER_FIXTURE into local PostgreSQL');
+      }
+    }
     return db;
   } catch (error) {
     await db.close();
@@ -90,6 +102,10 @@ async function main() {
     if (!selection.length) throw new Error('No SQL tests found');
     for (const file of selection) {
       if (!files.includes(file)) throw new Error('Unknown test: ' + file);
+      if (file === 'tests/cloud-career.sql' && !careerFixture) {
+        console.log('SKIP', file, '(requires private NF_CAREER_FIXTURE)');
+        continue;
+      }
       await executeFile(db, file);
       console.log('PASS', file);
     }

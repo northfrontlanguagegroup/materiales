@@ -33,7 +33,7 @@ window.EXAMENES={mock2:Array.from({length:15},(_,i)=>['Question '+(i+1),'Correct
 </script></body></html>`;
 // Inject the test endpoint into the intercepted classroom asset only.
 const endpoint='https://script.google.com/macros/s/TEST'+'A'.repeat(60)+'/exec';
-const aula=assets.get('/portal/aula.js');
+const aula=assets.get('/portal/estudio.js');
 const declaration=/const mailEndpoint\s*=\s*'[^']*';/;
 assert.ok(declaration.test(aula.body.toString()),'Missing email configuration');
 aula.body=aula.body.toString().replace(declaration,"const mailEndpoint='"+endpoint+"';");

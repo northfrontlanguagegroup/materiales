@@ -13,7 +13,7 @@ set local role authenticated;
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000017","session_id":"00000000-0000-4000-8000-00000000000a"}',true);
 select public.nf_open('Ruta17','g3',true);
 select public.career_step(0,'{"type":"start","route":0,"queue":[{"id":"radio0"},{"id":"dot0"},{"id":"dot5","dispatch":"priority"},{"id":"dot4"},{"id":"dock0"}]}');
-select public.career_step(1,'{"type":"answer","id":"radio0","answer":"Gate 3, Dock 14."}');
+select public.career_step(1,'{"type":"answer","edition":"class-1","id":"radio0","answer":"pounds"}');
 
 -- The second browser can finish the first browser's exact trip.
 select set_config('request.jwt.claims','{"sub":"00000000-0000-4000-8000-000000000017","session_id":"00000000-0000-4000-8000-00000000000b"}',true);
@@ -23,17 +23,17 @@ declare
   s jsonb := public.career_step(0,'{"type":"read"}');
   stop jsonb;
   tests jsonb := '[
-    {"type":"answer","id":"dot0","answer":"I have five hours left.","intent":"Horas disponibles"},
-    {"type":"answer","id":"dot5","answer":"It is a right turn sign.","intent":"Nombrar la señal"},
-    {"type":"answer","id":"dot4","answer":"Could you speak more slowly, please?","intent":"Pedir que hable más despacio"},
-    {"type":"answer","id":"dock0","answer":"I’m delivering auto parts."},
+    {"type":"answer","edition":"class-1","id":"dot0","answer":"I have five hours left.","intent":"Horas disponibles"},
+    {"type":"answer","edition":"class-1","id":"dot5","answer":"It is a right turn sign.","intent":"Nombrar la señal"},
+    {"type":"answer","edition":"class-1","id":"dot4","answer":"Could you speak more slowly, please?","intent":"Pedir que hable más despacio"},
+    {"type":"answer","edition":"class-1","id":"dock0","answer":"headed"},
     {"type":"deliver"}
   ]';
 begin
   if s#>>'{career,trip,done}' is distinct from '1' or s#>>'{career,trip,queue,0,id}' is distinct from 'dot0'
     then raise exception 'resume failed'; end if;
   begin
-    perform public.career_step(1,'{"type":"answer","id":"radio0","answer":"Gate 3, Dock 14."}');
+    perform public.career_step(1,'{"type":"answer","edition":"class-1","id":"radio0","answer":"pounds"}');
     raise exception 'stale update accepted';
   exception when sqlstate 'PT409' then null; end;
   begin
@@ -43,7 +43,7 @@ begin
   for i in 1..2 loop
     if i=2 then
       s := public.career_step(7,'{"type":"start","route":0,"queue":[{"id":"radio0"},{"id":"dot0"},{"id":"dot5"},{"id":"dot4"},{"id":"dock0"}]}');
-      s := public.career_step(8,'{"type":"answer","id":"radio0","answer":"Gate 3, Dock 14."}');
+      s := public.career_step(8,'{"type":"answer","edition":"class-1","id":"radio0","answer":"pounds"}');
     end if;
     for stop in select jsonb_array_elements(tests) loop
       s := public.career_step((s->>'revision')::integer,stop);
@@ -88,12 +88,12 @@ begin
      or s#>'{career,unlocked}' <> '{}' then raise exception 'account isolation failed'; end if;
   for stop in select jsonb_array_elements('[
     {"type":"start","route":0,"queue":[{"id":"radio0"},{"id":"r1"},{"id":"r2"},{"id":"dock"},{"id":"dock0"}]},
-    {"type":"answer","id":"radio0","answer":"Gate 2, Dock 14."},
-    {"type":"answer","id":"r1","answer":"I am a driver."},
-    {"type":"answer","id":"r2","answer":"No, I am not driving right now."},
-    {"type":"answer","id":"dock","answer":"i LOADED in Laredo","typed":true},
-    {"type":"answer","id":"dock0","answer":"I’m delivering auto parts."},
-    {"type":"answer","id":"radio0","answer":"Gate 3, Dock 14."},
+    {"type":"answer","edition":"class-1","id":"radio0","answer":"pounds"},
+    {"type":"answer","edition":"class-1","id":"r1","answer":"The truck carries the load."},
+    {"type":"answer","edition":"class-1","id":"r2","answer":"No, I am not driving right now."},
+    {"type":"answer","edition":"class-1","id":"dock","answer":"my MERCHANDISE is auto parts","typed":true},
+    {"type":"answer","edition":"class-1","id":"dock0","answer":"understand"},
+    {"type":"answer","edition":"class-1","id":"radio0","answer":"warehouse"},
     {"type":"deliver"}
   ]') loop
     s := public.career_step((s->>'revision')::integer,stop);

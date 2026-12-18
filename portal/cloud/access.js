@@ -1,7 +1,7 @@
 import {badge, accountPanel} from './profile.js';
 import {config} from './config.js';
 import {createCloudAuth} from './auth.js';
-import {openAccount,explain} from './account.js';
+import {openAccount,explain} from './account.js?v=20261217act1';
 import {verificationForm} from './signup.js';
 
 // Mount alongside the existing group access. Disabled deployments never
